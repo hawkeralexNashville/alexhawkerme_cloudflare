@@ -11,5 +11,8 @@
     // request for the section root, or any file under it, cannot be served
     // before the Worker runs.
     "run_worker_first": ["/rojesh", "/rojesh/*"]
-  }
+  },
+  // Pull-request builds run `wrangler preview`, which will not start unless
+  // this block exists. Assets and the password gate stay at the top level.
+  "previews": {}
 }
