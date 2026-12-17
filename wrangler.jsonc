@@ -1,9 +1,15 @@
 {
   "name": "alexhawkerme-cloudflare",
   "compatibility_date": "2026-12-17",
+  "main": "src/worker.js",
   "assets": {
     "directory": ".",
+    "binding": "ASSETS",
     "html_handling": "auto-trailing-slash",
-    "not_found_handling": "none"
+    "not_found_handling": "none",
+    // `/rojesh/*` does not match `/rojesh` itself. Both are listed so a
+    // request for the section root, or any file under it, cannot be served
+    // before the Worker runs.
+    "run_worker_first": ["/rojesh", "/rojesh/*"]
   }
 }
