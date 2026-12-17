@@ -1,0 +1,206 @@
+:root {
+  --bg: #e4dfd4;
+  --paper: #f7f4ee;
+  --slot: #f1ece3;
+  --ink: #1c1916;
+  --muted: #5c564e;
+  --line: #d3cbc0;
+  --mark: #6f2e2a;
+  --sans: Inter, system-ui, "Segoe UI", "Liberation Sans", sans-serif;
+  --serif: "Iowan Old Style", Palatino, "Palatino Linotype", "Liberation Serif", Georgia, serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+
+a {
+  color: inherit;
+}
+
+a:visited {
+  color: inherit;
+}
+
+.stage {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem 1.25rem;
+}
+
+.card {
+  width: min(100%, 28rem);
+  margin: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--mark);
+  border-radius: 1.1rem;
+  padding: 2rem 1.5rem 1.5rem;
+}
+
+.card-wide {
+  width: min(100%, 36rem);
+}
+
+.monogram {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 0.95rem;
+  letter-spacing: 0.18em;
+  color: var(--mark);
+}
+
+h1 {
+  margin: 0.85rem 0 0;
+  font-family: var(--serif);
+  font-size: clamp(2.4rem, 8vw, 3.15rem);
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+
+.card-wide h1 {
+  font-size: clamp(2rem, 6vw, 2.6rem);
+}
+
+.domain,
+.kicker {
+  margin: 0.6rem 0 0;
+}
+
+.domain {
+  color: var(--muted);
+  font-size: 0.95rem;
+  letter-spacing: 0.04em;
+}
+
+.kicker {
+  margin-top: 0;
+  color: var(--mark);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.lede {
+  margin: 1rem 0 0;
+  color: var(--muted);
+}
+
+.menu {
+  list-style: none;
+  margin: 1.6rem 0 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.25rem;
+  padding: 0.85rem 0.1rem;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.menu a::after {
+  content: "\2192";
+  color: var(--muted);
+  flex: none;
+}
+
+.home-menu a::after {
+  content: none;
+}
+
+.menu a:hover,
+.menu a:hover::after,
+.back a:hover {
+  color: var(--mark);
+}
+
+.menu a:focus-visible,
+.back a:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.note {
+  margin: 1rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.back {
+  margin: 0 0 1.35rem;
+}
+
+.back a {
+  color: var(--ink);
+  text-underline-offset: 0.18em;
+}
+
+.slot {
+  margin-top: 1.5rem;
+  min-height: 14rem;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 1.25rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.85rem;
+  background: var(--slot);
+  text-align: center;
+}
+
+.slot-label {
+  margin: 0;
+  color: var(--mark);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.slot p:last-child {
+  margin: 0.45rem 0 0;
+  color: var(--muted);
+}
+
+@media (max-width: 480px) {
+  .stage {
+    padding: 1rem 0.85rem;
+  }
+
+  .card {
+    padding: 1.5rem 1.15rem 1.25rem;
+    border-radius: 0.95rem;
+  }
+
+  .slot {
+    min-height: 11rem;
+    padding: 1.25rem 1rem;
+  }
+}
