@@ -1,0 +1,14 @@
+# Keep deploy config and local files off the public site.
+wrangler.jsonc
+wrangler.json
+wrangler.toml
+.assetsignore
+README.md
+.git
+.github
+.wrangler
+.dev.vars*
+.env*
+node_modules
+.DS_Store
+.npmrc
