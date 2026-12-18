@@ -498,15 +498,17 @@ select,
 }
 
 .meter-scale {
+  --tick-overhang: 0.38rem;
+  --flag-gutter: 1.42rem;
   position: relative;
-  padding: 2.15rem 0 2.15rem;
+  padding: calc(var(--flag-gutter) + var(--tick-overhang)) 0;
 }
 
 .flag-row {
   position: absolute;
   left: 0;
   right: 0;
-  height: 1.7rem;
+  height: var(--flag-gutter);
 }
 
 .flag-row.above { top: 0; }
@@ -514,9 +516,9 @@ select,
 
 .flag {
   position: absolute;
-  top: 0.08rem;
   display: inline-flex;
   align-items: center;
+  max-width: 100%;
   padding: 0.12rem 0.48rem;
   border-radius: 999px;
   font-size: 0.72rem;
@@ -526,28 +528,14 @@ select,
   white-space: nowrap;
 }
 
-.flag::after {
-  content: "";
-  position: absolute;
-  left: var(--stem-x, 50%);
-  width: 2px;
-  transform: translateX(-50%);
-  background: currentColor;
-}
-
-.flag-row.above .flag::after {
-  top: calc(100% - 1px);
-  height: 0.62rem;
+.flag-row.above .flag {
+  top: auto;
+  bottom: 0;
 }
 
 .flag-row.below .flag {
-  top: auto;
-  bottom: 0.08rem;
-}
-
-.flag-row.below .flag::after {
-  bottom: calc(100% - 1px);
-  height: 0.62rem;
+  top: 0;
+  bottom: auto;
 }
 
 .flag.target {
@@ -581,8 +569,8 @@ select,
 .tick,
 .pace {
   position: absolute;
-  top: -0.38rem;
-  height: calc(100% + 0.76rem);
+  top: calc(-1 * var(--tick-overhang, 0.38rem));
+  height: calc(100% + (2 * var(--tick-overhang, 0.38rem)));
   transform: translateX(-50%);
   z-index: 2;
 }
@@ -1069,7 +1057,7 @@ code {
   .goal .stat-grid,
   .goal.facebook .stat-grid { grid-template-columns: 1fr 1fr; }
   .flag { font-size: 0.64rem; padding: 0.08rem 0.34rem; }
-  .meter-scale { padding: 1.9rem 0 1.9rem; }
+  .meter-scale { --flag-gutter: 1.22rem; }
   .post { grid-template-columns: auto 1fr; }
   .post-stats { grid-column: 2; justify-items: start; }
   .cat { grid-template-columns: 1fr; }
