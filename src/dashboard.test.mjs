@@ -510,18 +510,31 @@ describe("worker gate", () => {
 });
 
 describe("dashboard page", () => {
-  it("includes the live view, the GA4 note, and the same bonus formula", () => {
+  it("presents traffic milestones without bonus language or the Rojesh name", () => {
     const html = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
     const script = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.js", import.meta.url), "utf8");
-    assert.match(html, /Monthly dashboard/);
+    const hub = readFileSync(new URL("../rojesh/index.html", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.css", import.meta.url), "utf8");
+    assert.match(html, /<title>Pages Dashboard<\/title>/);
+    assert.match(html, /<h1>Pages Dashboard<\/h1>/);
+    assert.doesNotMatch(html, /Rojesh/);
+    assert.doesNotMatch(html, /bonus|payout|\$/i);
     assert.match(html, /href="\/rojesh\/"/);
     assert.match(html, /action="\/rojesh\/logout"/);
-    assert.match(html, /Google Analytics \(GA4\)/);
-    assert.match(html, /Facebook page views/);
+    assert.match(html, /track live through Umami/);
+    assert.match(html, /updated manually from a Meta export/);
+    assert.match(html, /Final monthly numbers are verified in Google Analytics and Meta/);
+    assert.doesNotMatch(html, /restriction-free|GA4/);
     assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.css/);
     assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.js/);
-    assert.match(script, /return goal\.stretch\.bonus \+ steps \* goal\.overage\.bonus/);
-    assert.match(script, /if \(safe >= goal\.tier1\.views\) return goal\.tier1\.bonus/);
+    assert.match(hub, /href="\/rojesh\/monthly-dashboard\/">Pages Dashboard/);
+    assert.match(script, /Pages Dashboard/);
+    assert.match(script, /Combined blog pageviews/);
+    assert.match(script, /Real Tennessee Facebook views/);
+    assert.match(script, /Total visitors \/ viewers/);
+    assert.match(script, /Month-end pace/);
+    assert.match(script, /views to Target/);
+    assert.match(script, /views to Stretch/);
     assert.match(script, /Both sites/);
     assert.match(script, /Top \$\{count\}/);
     assert.match(script, /Clear filter/);
@@ -530,11 +543,12 @@ describe("dashboard page", () => {
     assert.match(script, /All Goals/);
     assert.match(script, /Blogs \(Live · Umami\)/);
     assert.match(script, /No Facebook upload yet for this month/);
-    assert.match(script, /restriction-free/);
-    assert.match(script, /Tier 1 \(15M\)/);
     assert.match(script, /manual upload/);
-    assert.match(html, /restriction-free/);
-    assert.match(html, /Meta/);
+    assert.match(script, /Google Analytics and Meta/);
+    assert.doesNotMatch(script, /Rojesh|ROJESH/);
+    assert.doesNotMatch(script, /bonus|payout|signedMoney|restriction-free|sandbox/i);
+    assert.doesNotMatch(css, /font-weight:\s*(?:7|8|9)\d\d/);
+    assert.match(css, /font-variant-numeric:\s*tabular-nums/);
   });
 });
 
