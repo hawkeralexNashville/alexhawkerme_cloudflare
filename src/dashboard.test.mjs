@@ -613,10 +613,13 @@ describe("dashboard page", () => {
     assert.match(css, /font-variant-numeric:\s*tabular-nums/);
     assert.match(css, /\.tick\.target/);
     assert.match(css, /\.tick\.stretch/);
-    assert.match(css, /#ea580c/);
-    assert.match(css, /#059669/);
+    assert.match(css, /--target:\s*#6d28d9/);
+    assert.match(css, /--stretch:\s*#be185d/);
     assert.match(css, /\.flag\.target/);
     assert.match(css, /\.flag\.stretch/);
+    assert.match(css, /\.legend \.pace-key i \{[^}]*border-left:\s*2px dashed var\(--pace\)/s);
+    assert.match(script, /layoutMeterFlags/);
+    assert.match(script, /placeFlag/);
   });
 });
 
