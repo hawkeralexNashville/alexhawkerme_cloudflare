@@ -618,7 +618,12 @@ describe("working agreement page", () => {
 
   it("states the Hawker Works LLC terms in a printable document", () => {
     assert.match(html, /2027 Working Agreement/);
-    assert.match(html, /<dt>Between<\/dt>\s*<dd>Hawker Works LLC and Rojesh<\/dd>/);
+    assert.match(html, /<title>2027 Working Agreement — Hawker Works LLC and Rojesh Bhattaari<\/title>/);
+    assert.match(html, /Hawker Works LLC and Rojesh Bhattaari have agreed to for 2027/);
+    assert.match(html, /<dt>Between<\/dt>\s*<dd>Hawker Works LLC and Rojesh Bhattaari<\/dd>/);
+    assert.match(html, /<dt>Effective date<\/dt>\s*<dd>January 1, 2027<\/dd>/);
+    assert.match(html, /<dt>Last updated<\/dt>\s*<dd>December 18, 2026<\/dd>/);
+    assert.match(html, /<dt>Review cadence<\/dt>/);
     assert.match(html, /Alex Hawker serves as Chief Editor/);
     assert.match(html, /paid by Hawker Works LLC/);
     assert.match(html, /Hawker Works LLC pays a base salary of <strong>\$1,300 per month<\/strong>/);
