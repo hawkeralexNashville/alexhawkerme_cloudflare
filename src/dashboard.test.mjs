@@ -669,6 +669,60 @@ describe("working agreement page", () => {
   });
 });
 
+describe("public card and hub", () => {
+  const home = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../css/site.css", import.meta.url), "utf8");
+  const hub = readFileSync(new URL("../rojesh/index.html", import.meta.url), "utf8");
+  const goals = readFileSync(new URL("../rojesh/q1-goals/index.html", import.meta.url), "utf8");
+  const contract = readFileSync(new URL("../rojesh/contract/index.html", import.meta.url), "utf8");
+  const dashboardPage = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
+
+  it("introduces Alex and the four actions without the private section", () => {
+    assert.match(home, /<h1>Alex Hawker<\/h1>/);
+    assert.match(home, /Aussie in Nashville/);
+    assert.match(home, /@hawker_alex/);
+    assert.match(home, /src="\/assets\/alex-hawker\.jpg"/);
+    assert.match(home, /Book a consultation call/);
+    assert.match(home, /Download my ebook/);
+    assert.match(home, /Connect with me/);
+    assert.match(home, /Join my newsletter/);
+    assert.match(home, /id="book-consulting"[^>]*href="#book-consulting"/);
+    assert.match(home, /id="download-ebook"[^>]*href="#download-ebook"/);
+    assert.match(home, /id="newsletter"[^>]*href="#newsletter"/);
+    assert.match(home, /Nashville To Do/);
+    assert.match(home, /Real Tennessee/);
+    assert.match(home, /Real North Carolina/);
+
+    const xLinks = [...home.matchAll(/<a\b[^>]*href="https:\/\/x\.com\/hawker_alex"[^>]*>/g)];
+    assert.equal(xLinks.length, 2);
+    for (const match of xLinks) {
+      assert.match(match[0], /target="_blank"/);
+      assert.match(match[0], /rel="noopener noreferrer"/);
+    }
+
+    assert.doesNotMatch(home, /rojesh/i);
+    assert.doesNotMatch(css, /rojesh/i);
+    assert.doesNotMatch(css, /font-weight:\s*(?:bold|bolder|[7-9]00)/i);
+    assert.match(css, /font-weight:\s*600/);
+  });
+
+  it("keeps the hub cards, sign-out, and the untouched document layouts", () => {
+    assert.match(hub, /href="\/rojesh\/contract\/"/);
+    assert.match(hub, /2027 working agreement/);
+    assert.match(hub, /href="\/rojesh\/q1-goals\/"/);
+    assert.match(hub, /Q1 goals/);
+    assert.match(hub, /href="\/rojesh\/monthly-dashboard\/">Pages Dashboard/);
+    assert.match(hub, /action="\/rojesh\/logout"/);
+    assert.match(hub, />\s*Sign out\s*</);
+    assert.match(goals, /href="\/rojesh\/"/);
+    assert.match(goals, /Back to hub/);
+    assert.match(goals, /Q1 goals will be added here/);
+    assert.match(goals, /\/css\/site\.css/);
+    assert.doesNotMatch(contract, /site\.css/);
+    assert.doesNotMatch(dashboardPage, /site\.css/);
+  });
+});
+
 function walk(value, keys) {
   if (Array.isArray(value)) {
     value.forEach((item) => walk(item, keys));
