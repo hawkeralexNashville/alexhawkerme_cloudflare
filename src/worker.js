@@ -408,7 +408,7 @@ function renderMessage({ request, status, title, kicker = "Private", heading, le
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#e4dfd4">
+  <meta name="theme-color" content="#f3eee4">
   <title>${escapeHtml(title)}</title>
   <link rel="stylesheet" href="/css/site.css">
 </head>
