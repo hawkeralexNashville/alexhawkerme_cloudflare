@@ -4,23 +4,778 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Placeholder for contract details.">
-  <meta name="theme-color" content="#e4dfd4">
-  <title>Contract details</title>
-  <link rel="stylesheet" href="/css/site.css">
+  <meta name="description" content="2027 working agreement between Hawker Works LLC and Rojesh: role, base salary, paid time off, and monthly performance bonuses. Alex Hawker serves as Chief Editor.">
+  <meta name="theme-color" content="#e8e8ea">
+  <title>2027 Working Agreement</title>
+  <style>
+    :root {
+      --canvas: #e8e8ea;
+      --paper: #fff;
+      --ink: #222;
+      --muted: #5c5c5c;
+      --soft: #6b6b6b;
+      --line: #e4e4e4;
+      --rule: #dcdcdc;
+      --label: #5a5a5a;
+      --glance: #f6f6f7;
+      --glance-line: #e3e3e6;
+      --note: #faf7f2;
+      --note-line: #e6dfd4;
+      --note-mark: #8a6840;
+      --example: #f4f7f4;
+      --example-line: #d5e3d6;
+      --example-mark: #3d6b4f;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px rgba(0, 0, 0, 0.06);
+      --sans: Calibri, "Segoe UI", Inter, "Liberation Sans", sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16.5px;
+      font-weight: 400;
+      line-height: 1.65;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: rgba(232, 232, 234, 0.94);
+      backdrop-filter: blur(10px);
+    }
+
+    .toolbar-inner,
+    .sheet {
+      width: min(820px, calc(100% - 1.5rem));
+      margin-inline: auto;
+    }
+
+    .toolbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      min-height: 3.25rem;
+      padding: 0.45rem 0;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .tool,
+    .signout button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.15rem;
+      padding: 0.28rem 0.75rem;
+      border: 1px solid #d4d4d4;
+      border-radius: 4px;
+      background: #fff;
+      color: #333;
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .tool:hover,
+    .signout button:hover {
+      background: #fafafa;
+      border-color: #c4c4c4;
+    }
+
+    .tool:focus-visible,
+    .signout button:focus-visible {
+      outline: 2px solid #3d4f66;
+      outline-offset: 2px;
+    }
+
+    .signout {
+      margin: 0;
+    }
+
+    .canvas {
+      padding: 0 0 3rem;
+    }
+
+    .sheet {
+      margin-top: 0.35rem;
+      padding: 3.15rem 3.4rem 2.8rem;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      box-shadow: var(--shadow);
+    }
+
+    h1,
+    h2,
+    h3,
+    p,
+    dl,
+    ul,
+    ol {
+      margin-top: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+    }
+
+    .subtitle {
+      margin: 0.35rem 0 0;
+      color: var(--muted);
+      font-size: 1rem;
+      font-weight: 400;
+    }
+
+    .intro {
+      margin: 0.9rem 0 0;
+    }
+
+    .meta {
+      display: grid;
+      gap: 0.4rem;
+      margin: 1.15rem 0 0;
+      padding-top: 0.95rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .meta div,
+    .glance-row {
+      display: grid;
+      grid-template-columns: 9.25rem 1fr;
+      gap: 0.35rem 0.9rem;
+      align-items: baseline;
+    }
+
+    dt {
+      margin: 0;
+      color: var(--label);
+      font-weight: 500;
+    }
+
+    dd {
+      margin: 0;
+    }
+
+    .glance {
+      margin-top: 1.45rem;
+      padding: 0.95rem 1.1rem 1.05rem;
+      background: var(--glance);
+      border: 1px solid var(--glance-line);
+    }
+
+    .glance h2 {
+      margin: 0 0 0.7rem;
+      font-size: 1.02rem;
+    }
+
+    .glance dl {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+    }
+
+    .block {
+      margin-top: 1.65rem;
+      padding-top: 1.1rem;
+      border-top: 1px solid var(--line);
+    }
+
+    h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1.06rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.35;
+    }
+
+    h3 {
+      margin: 1.05rem 0 0.4rem;
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    p {
+      margin: 0 0 0.75rem;
+    }
+
+    ul,
+    ol {
+      margin: 0.2rem 0 0.85rem;
+      padding-left: 1.25rem;
+    }
+
+    li {
+      margin: 0.32rem 0;
+      padding-left: 0.15rem;
+    }
+
+    li::marker {
+      color: var(--soft);
+    }
+
+    strong {
+      font-weight: 600;
+    }
+
+    .channels {
+      margin-bottom: 0.75rem;
+    }
+
+    .property {
+      margin-top: 0.8rem;
+      padding: 0.75rem 0.85rem 0.7rem;
+      border: 1px solid var(--line);
+    }
+
+    .property-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+    }
+
+    .property h3 {
+      margin: 0;
+    }
+
+    .metric {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .baseline {
+      margin: 0.22rem 0 0.6rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    table.rates {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    table.rates th,
+    table.rates td {
+      padding: 0.45rem 0.5rem;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid #ececec;
+      font-weight: 400;
+    }
+
+    table.rates thead th {
+      background: #f6f6f6;
+      color: var(--label);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    table.rates tbody th {
+      width: 7.6rem;
+      font-weight: 600;
+    }
+
+    table.rates .amt,
+    table.rates thead .amt {
+      width: 8.2rem;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    table.rates tbody .amt {
+      font-weight: 600;
+    }
+
+    table.rates tr:last-child th,
+    table.rates tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .note {
+      margin: 0.55rem 0 0;
+      color: #444;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .examples {
+      margin-top: 1rem;
+      padding: 0.9rem 1.05rem 0.85rem;
+      background: var(--example);
+      border: 1px solid var(--example-line);
+      border-left: 3px solid var(--example-mark);
+    }
+
+    .examples h3,
+    .conditions h2 {
+      margin-top: 0;
+    }
+
+    .examples p:last-child,
+    .rule p:last-child,
+    .doc-end {
+      margin-bottom: 0;
+    }
+
+    .conditions {
+      margin-top: 1.65rem;
+      padding: 1rem 1.1rem 0.95rem;
+      background: var(--note);
+      border: 1px solid var(--note-line);
+      border-left: 3px solid var(--note-mark);
+    }
+
+    .conditions ol {
+      margin-bottom: 0.35rem;
+    }
+
+    .rule {
+      margin-top: 0.75rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid #eadfce;
+    }
+
+    .rule-label {
+      margin: 0 0 0.15rem;
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+
+    .doc-end {
+      margin-top: 1.7rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--line);
+      color: var(--soft);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        font-size: 16px;
+      }
+
+      .sheet {
+        padding: 1.45rem 1.1rem 1.4rem;
+      }
+
+      h1 {
+        font-size: 1.45rem;
+      }
+
+      .meta div,
+      .glance-row,
+      .property-head {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+
+      .property-head {
+        gap: 0.1rem;
+      }
+
+      table.rates thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+
+      table.rates,
+      table.rates tbody,
+      table.rates tr,
+      table.rates th,
+      table.rates td {
+        display: block;
+        width: auto;
+      }
+
+      table.rates tr {
+        padding: 0.45rem 0 0.5rem;
+        border-bottom: 1px solid #ececec;
+      }
+
+      table.rates tr:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      table.rates th,
+      table.rates td {
+        padding: 0;
+        border: 0;
+      }
+
+      table.rates .amt,
+      table.rates tbody .amt {
+        width: auto;
+        text-align: left;
+        white-space: normal;
+        margin-top: 0.1rem;
+      }
+
+      table.rates td {
+        color: var(--muted);
+      }
+
+      table.rates tbody .amt {
+        color: var(--ink);
+      }
+    }
+
+    @page {
+      size: letter;
+      margin: 0.7in 0.72in 0.72in;
+    }
+
+    @media print {
+      .toolbar {
+        display: none !important;
+      }
+
+      body,
+      .canvas {
+        background: #fff !important;
+      }
+
+      .canvas {
+        padding: 0;
+      }
+
+      .sheet {
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      h1,
+      h2,
+      h3,
+      .rule-label {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .glance,
+      .property,
+      .examples,
+      .rule,
+      table.rates,
+      .meta,
+      .doc-end {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      p,
+      li {
+        orphans: 3;
+        widows: 3;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .glance,
+      .examples,
+      .conditions,
+      table.rates thead th {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="stage">
-    <main class="card card-wide">
-      <p class="back"><a href="/rojesh/">Back to hub</a></p>
-      <h1>Contract details</h1>
-      <section class="slot" aria-label="Contract details placeholder">
-        <div>
-          <p class="slot-label">Placeholder</p>
-          <p>Contract details will be added here.</p>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <a class="tool" href="/rojesh/">Back to Hub</a>
+      <div class="toolbar-actions">
+        <button type="button" class="tool" id="print-page">Print / Save as PDF</button>
+        <form class="signout" method="post" action="/rojesh/logout">
+          <button type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="canvas">
+    <main class="sheet">
+      <header class="doc-head">
+        <h1>2027 Working Agreement</h1>
+        <p class="subtitle">Working agreement and compensation summary</p>
+        <p class="intro">This page sets out what Hawker Works LLC and Rojesh have agreed to for 2027. It is written in plain language so Alex and Rojesh can both read it easily and refer back to it. Alex Hawker serves as Chief Editor.</p>
+        <dl class="meta">
+          <div>
+            <dt>Between</dt>
+            <dd>Hawker Works LLC and Rojesh</dd>
+          </div>
+          <div>
+            <dt>Chief Editor</dt>
+            <dd>Alex Hawker</dd>
+          </div>
+          <div>
+            <dt>Effective date</dt>
+            <dd>January 1, 2027</dd>
+          </div>
+          <div>
+            <dt>Review cadence</dt>
+            <dd>Quarterly (targets locked January–March 2027)</dd>
+          </div>
+        </dl>
+      </header>
+
+      <section class="glance" aria-labelledby="glance-heading">
+        <h2 id="glance-heading">At a glance</h2>
+        <dl>
+          <div class="glance-row">
+            <dt>Base salary</dt>
+            <dd><strong>$1,300 a month</strong>, paid by Hawker Works LLC. That is $650 on the 15th and the 30th. Hours are no longer tracked.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>Paid time off</dt>
+            <dd><strong>12 paid days off a year</strong>, plus Rojesh’s major holidays.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>Monthly bonus</dt>
+            <dd><strong>Three independent goals</strong>, paid by Hawker Works LLC. Uncapped past stretch, with more upside as Nashville and North Carolina monetize.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>Roles</dt>
+            <dd>Rojesh runs day-to-day publishing. Alex Hawker stays on as Chief Editor.</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="block" aria-labelledby="role-heading">
+        <h2 id="role-heading">1. Role and day-to-day responsibilities</h2>
+        <p>Rojesh runs the daily posting for Hawker Works LLC across these pages:</p>
+        <ul class="channels">
+          <li><strong>Facebook pages:</strong> Real Tennessee, Real North Carolina</li>
+          <li><strong>Blogs:</strong> Nashville To Do, Real Tennessee</li>
+        </ul>
+        <p>The daily output is <strong>35 pieces of content</strong>. That is a mix of article-in-caption posts and blog posts, continuing the current workflow.</p>
+        <p>Alex Hawker stays on as <strong>Chief Editor</strong>.</p>
+      </section>
+
+      <section class="block" aria-labelledby="pay-heading">
+        <h2 id="pay-heading">2. Compensation and pay schedule</h2>
+        <p>Hawker Works LLC pays a base salary of <strong>$1,300 per month</strong>. It is paid twice a month, <strong>$650 per payment</strong>, on the <strong>15th and the 30th</strong> of each month. In February, the second payment is on the last day of the month.</p>
+        <p><strong>Hours are no longer tracked.</strong> As long as the daily work gets done, the quality stays high, and the pages keep growing, it does not matter how long the work takes. Any time Rojesh saves in a day is his.</p>
+        <p>The monthly performance bonuses in section 4 are also paid by Hawker Works LLC, on top of the base salary.</p>
+      </section>
+
+      <section class="block" aria-labelledby="pto-heading">
+        <h2 id="pto-heading">3. Paid time off and holidays</h2>
+        <p>Rojesh has <strong>12 paid days off per year</strong>, plus <strong>his major holidays</strong>. Holidays are coordinated together as they come up. Hawker Works LLC does not deduct pay for these days.</p>
+        <p><strong>When time off is planned,</strong> give two weeks’ notice when possible, and schedule posts ahead of time so the pages continue running smoothly while you are away.</p>
+      </section>
+
+      <section class="block" aria-labelledby="bonus-heading">
+        <h2 id="bonus-heading">4. Monthly performance bonuses</h2>
+        <p>Bonuses are tied to views on the blogs and the Facebook page, because views drive revenue. Hawker Works LLC pays each bonus that is earned.</p>
+        <h3>How the three goals work</h3>
+        <ul>
+          <li><strong>Each goal pays on its own.</strong> A slower month on one property does not cost the bonus on the others.</li>
+          <li><strong>Stretch replaces target.</strong> Hitting the stretch target pays the stretch bonus in place of the target bonus. The two amounts are not added together.</li>
+          <li><strong>Past stretch, there is no cap.</strong> The stretch bonus is paid, and then an additional amount is earned for every extra increment of views.</li>
+        </ul>
+        <p>These are the only three bonus goals for now. Real North Carolina is part of the daily work, and a bonus for it will be added once that Facebook page and blog are monetized.</p>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Nashville To Do blog</h3>
+            <p class="metric">Pageviews</p>
+          </div>
+          <p class="baseline">Recent baseline: 187k Oct, 168k Nov, ~137k Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target</th>
+                <td>150,000 pageviews</td>
+                <td class="amt">+$65</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>165,000 pageviews</td>
+                <td class="amt">+$140</td>
+              </tr>
+              <tr>
+                <th scope="row">Past stretch</th>
+                <td>Every extra 1,000 pageviews over 165,000</td>
+                <td class="amt">+$5, no cap</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Real Tennessee blog</h3>
+            <p class="metric">Pageviews</p>
+          </div>
+          <p class="baseline">Recent baseline: 25k Oct, 46k Nov, ~34k Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target</th>
+                <td>40,000 pageviews</td>
+                <td class="amt">+$10</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>45,000 pageviews</td>
+                <td class="amt">+$20</td>
+              </tr>
+              <tr>
+                <th scope="row">Past stretch</th>
+                <td>Every extra 1,000 pageviews over 45,000</td>
+                <td class="amt">+$2, no cap</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note">This bonus is smaller for now because the blog is new and earns very little from ads. It will be raised once the blog moves up to Mediavine’s main program.</p>
+        </article>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Real Tennessee Facebook page</h3>
+            <p class="metric">Views</p>
+          </div>
+          <p class="baseline">Recent baseline: 16.3M Oct, 14.1M Nov, ~13M Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target</th>
+                <td>15,000,000 views</td>
+                <td class="amt">+$50</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>16,000,000 views</td>
+                <td class="amt">+$100</td>
+              </tr>
+              <tr>
+                <th scope="row">Past stretch</th>
+                <td>Every extra 1,000,000 views over 16,000,000</td>
+                <td class="amt">+$50, no cap</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <aside class="examples">
+          <h3>Earning examples</h3>
+          <p><strong>All three stretch targets.</strong> Nashville To Do pays $140, the Real Tennessee blog pays $20, and Real Tennessee Facebook pays $100. That is <strong>+$260 in bonuses</strong>, and <strong>$1,560 total for the month</strong> ($1,300 base plus $260), plus paid time off. Anything past stretch is extra.</p>
+          <p><strong>One blog, past stretch.</strong> A <strong>200,000-pageview</strong> month on the Nashville To Do blog alone pays a <strong>$315 bonus</strong>. That is the $140 stretch bonus, plus $5 for each of the 35 thousands of pageviews over 165,000 ($140 + 35 × $5).</p>
+        </aside>
+      </section>
+
+      <section class="block" aria-labelledby="timing-heading">
+        <h2 id="timing-heading">5. Bonus measurement, payout timing, and target reviews</h2>
+        <p><strong>Measurement and payout.</strong> Final monthly numbers are pulled from <strong>Google Analytics (GA4)</strong> and <strong>Meta</strong> about <strong>one week after the month ends</strong>. Any bonus that was earned is added to the <strong>next scheduled payment</strong> from Hawker Works LLC.</p>
+        <p><strong>Target lock and quarterly review.</strong> January’s targets remain <strong>locked through March 2027 (the first quarter)</strong>. Targets will not be moved every month. After the first quarter, Alex Hawker and Rojesh will review the targets together <strong>once per quarter</strong>. A change to the targets is a change to this agreement between Hawker Works LLC and Rojesh.</p>
+      </section>
+
+      <section class="conditions" aria-labelledby="conditions-heading">
+        <h2 id="conditions-heading">6. Content quality, restriction-free pages, and monetization</h2>
+        <p>This compensation and bonus program depends on three things:</p>
+        <ol>
+          <li>Publishing <strong>original, high-quality content</strong>.</li>
+          <li>Keeping all pages <strong>restriction-free</strong>, and avoiding flags, policy violations, or monetary restrictions.</li>
+          <li>Maintaining the pages’ <strong>monetization status</strong>, so the business stays earning and profitable.</li>
+        </ol>
+        <div class="rule">
+          <p class="rule-label">Monthly bonus rule</p>
+          <p>If the Real Tennessee Facebook page is restricted during a month, that page’s bonus does not pay for that month. The other goals are still judged on their own.</p>
+        </div>
+        <div class="rule">
+          <p class="rule-label">Monetization safeguard</p>
+          <p>Because this payment program depends on the pages maintaining their monetization status and profitability, if a monetized page gets restricted or demonetized, Hawker Works LLC and Rojesh will revisit this agreement together to adjust the pay package and refine the targets. Alex Hawker takes part in that conversation as Chief Editor.</p>
         </div>
       </section>
+
+      <section class="block" aria-labelledby="growth-heading">
+        <h2 id="growth-heading">7. 2027 growth goals and future upside</h2>
+        <p>Hawker Works LLC and Rojesh are working toward these milestones in 2027:</p>
+        <ul>
+          <li>Getting <strong>Nashville To Do Facebook</strong> monetized again.</li>
+          <li>Getting the <strong>Real North Carolina</strong> Facebook page and blog monetized, targeted around <strong>March or April 2027</strong>.</li>
+          <li>Growing the <strong>Real Tennessee blog</strong> into <strong>Mediavine’s main program</strong>, which will raise the Tennessee blog bonus.</li>
+        </ul>
+        <p>As each of these milestones comes through, Hawker Works LLC and Rojesh will revisit compensation and add new bonus opportunities. Alex Hawker, as Chief Editor, takes part in that review.</p>
+      </section>
+
+      <p class="doc-end">Hawker Works LLC and Rojesh · Effective January 1, 2027 · Alex Hawker, Chief Editor</p>
     </main>
   </div>
+  <script>
+    document.getElementById("print-page").addEventListener("click", function () {
+      window.print();
+    });
+  </script>
 </body>
 </html>

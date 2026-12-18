@@ -613,6 +613,57 @@ describe("facebook snapshot", () => {
   });
 });
 
+describe("working agreement page", () => {
+  const html = readFileSync(new URL("../rojesh/contract/index.html", import.meta.url), "utf8");
+
+  it("states the Hawker Works LLC terms in a printable document", () => {
+    assert.match(html, /2027 Working Agreement/);
+    assert.match(html, /<dt>Between<\/dt>\s*<dd>Hawker Works LLC and Rojesh<\/dd>/);
+    assert.match(html, /Alex Hawker serves as Chief Editor/);
+    assert.match(html, /paid by Hawker Works LLC/);
+    assert.match(html, /Hawker Works LLC pays a base salary of <strong>\$1,300 per month<\/strong>/);
+    assert.match(html, /\$650 per payment/);
+    assert.match(html, /Hours are no longer tracked/);
+    assert.match(html, /12 paid days off per year/);
+    assert.match(html, /two weeks/);
+    assert.match(html, /35 pieces of content/);
+    assert.match(html, /150,000 pageviews/);
+    assert.match(html, /\+\$65/);
+    assert.match(html, /165,000 pageviews/);
+    assert.match(html, /\+\$140/);
+    assert.match(html, /\+\$5, no cap/);
+    assert.match(html, /40,000 pageviews/);
+    assert.match(html, /\+\$10/);
+    assert.match(html, /45,000 pageviews/);
+    assert.match(html, /\+\$20/);
+    assert.match(html, /\+\$2, no cap/);
+    assert.match(html, /15,000,000 views/);
+    assert.match(html, /\+\$50/);
+    assert.match(html, /16,000,000 views/);
+    assert.match(html, /\+\$100/);
+    assert.match(html, /\$1,560 total for the month/);
+    assert.match(html, /\$315 bonus/);
+    assert.match(html, /\$140 \+ 35 × \$5/);
+    assert.match(html, /Google Analytics \(GA4\)/);
+    assert.match(html, /Meta/);
+    assert.match(html, /locked through March 2027/);
+    assert.match(html, /once per quarter/);
+    assert.match(html, /restriction-free/);
+    assert.match(html, /Mediavine’s main program/);
+    assert.match(html, /Real North Carolina/);
+    assert.match(html, /Nashville To Do Facebook/);
+    assert.match(html, /href="\/rojesh\/"/);
+    assert.match(html, /Back to Hub/);
+    assert.match(html, /action="\/rojesh\/logout"/);
+    assert.match(html, /Print \/ Save as PDF/);
+    assert.match(html, /window\.print\(\)/);
+    assert.match(html, /@media print/);
+    assert.match(html, /\.toolbar\s*\{[^}]*display:\s*none !important;/);
+    assert.equal(/signature/i.test(html), false);
+    assert.equal(html.includes("Between</dt>\n            <dd>Alex"), false);
+  });
+});
+
 function walk(value, keys) {
   if (Array.isArray(value)) {
     value.forEach((item) => walk(item, keys));
