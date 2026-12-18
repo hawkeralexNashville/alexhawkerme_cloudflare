@@ -1,8 +1,9 @@
-# Keep deploy config and local files off the public site.
+# Keep deploy config, Worker source, and local files off the public site.
 wrangler.jsonc
 wrangler.json
 wrangler.toml
 .assetsignore
+.gitignore
 README.md
 .git
 .github
@@ -12,3 +13,5 @@ README.md
 node_modules
 .DS_Store
 .npmrc
+src
+src/**

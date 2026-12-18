@@ -189,6 +189,102 @@ h1 {
   color: var(--muted);
 }
 
+.gate {
+  margin-top: 1.45rem;
+}
+
+.gate label {
+  display: block;
+  margin: 0 0 0.45rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.gate input {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--slot);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  appearance: none;
+}
+
+.gate input[aria-invalid="true"] {
+  border-color: var(--mark);
+}
+
+.gate input:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.gate input:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  box-shadow: 0 0 0 1000px var(--slot) inset;
+}
+
+.gate-error {
+  margin: 0 0 0.9rem;
+  color: var(--mark);
+  font-size: 0.95rem;
+}
+
+.gate button,
+.signout button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.gate button {
+  display: block;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 0.9rem;
+  padding: 0.7rem 1rem;
+  border: 0;
+  border-radius: 0.7rem;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.gate button:hover {
+  background: var(--mark);
+}
+
+.gate button:focus-visible,
+.signout button:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 3px;
+}
+
+.signout {
+  margin: 1.15rem 0 0;
+}
+
+.signout button {
+  min-height: 2.75rem;
+  padding: 0.35rem 0.1rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.signout button:hover {
+  color: var(--mark);
+}
+
 @media (max-width: 480px) {
   .stage {
     padding: 1rem 0.85rem;
