@@ -4,23 +4,38 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Placeholder for the monthly dashboard.">
-  <meta name="theme-color" content="#e4dfd4">
+  <meta name="description" content="Month-to-date pageviews, bonus pace, and top posts for Nashville To Do and Real Tennessee.">
+  <meta name="theme-color" content="#e7edf8">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d3a'/%3E%3Crect x='16' width='16' height='32' fill='%230c9a86'/%3E%3C/svg%3E">
   <title>Monthly dashboard</title>
-  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/rojesh/monthly-dashboard/dashboard.css">
 </head>
 <body>
-  <div class="stage">
-    <main class="card card-wide">
-      <p class="back"><a href="/rojesh/">Back to hub</a></p>
-      <h1>Monthly dashboard</h1>
-      <section class="slot" aria-label="Monthly dashboard placeholder">
-        <div>
-          <p class="slot-label">Placeholder</p>
-          <p>The monthly dashboard will be added here.</p>
-        </div>
-      </section>
-    </main>
-  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="hub" href="/rojesh/">Hub</a>
+      <div class="brand">
+        <p class="eyebrow">Rojesh</p>
+        <h1>Monthly dashboard</h1>
+      </div>
+      <form class="signout" method="post" action="/rojesh/logout">
+        <button type="submit">Sign out</button>
+      </form>
+    </div>
+  </header>
+
+  <main id="app" class="wrap">
+    <p class="boot">Loading this month’s blogs…</p>
+  </main>
+
+  <footer class="footnote wrap">
+    <p>Live tracking runs on Umami so the daily numbers stay visible through the month. Final month-end bonus payouts are verified in Google Analytics (GA4).</p>
+    <p>Real Tennessee Facebook page views aren’t in this view yet. They’re next.</p>
+  </footer>
+
+  <noscript>
+    <p class="noscript wrap">This dashboard needs JavaScript to load the live Umami stats.</p>
+  </noscript>
+  <script src="/rojesh/monthly-dashboard/dashboard.js" defer></script>
 </body>
 </html>

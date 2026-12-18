@@ -1,0 +1,629 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { describe, it } from "node:test";
+import "./test-polyfill.mjs";
+import worker from "./worker.js";
+import {
+  SITES,
+  assembleDashboard,
+  bonusFor,
+  buildDailySeries,
+  buildSiteReport,
+  currentMonthKey,
+  dailyAverage,
+  dateKeyFromPoint,
+  decodeHtmlEntities,
+  describeBonus,
+  handleDashboardRequest,
+  isLikelyPostPath,
+  monthRange,
+  parseMonthParam,
+  plainText,
+  projectPageviews,
+  queryEndAt,
+  slugFromPath,
+  titleFromSlug,
+} from "./dashboard.js";
+
+const NASH = SITES[0];
+const REAL = SITES[1];
+const NOW = new Date("2026-12-18T18:34:15.000Z");
+
+describe("bonus math", () => {
+  const cases = [
+    [NASH.goal, 0, 0],
+    [NASH.goal, 149_999, 0],
+    [NASH.goal, 150_000, 65],
+    [NASH.goal, 164_999, 65],
+    [NASH.goal, 165_000, 140],
+    [NASH.goal, 165_999, 140],
+    [NASH.goal, 166_000, 145],
+    [NASH.goal, 167_500, 150],
+    [NASH.goal, -10, 0],
+    [NASH.goal, Number.NaN, 0],
+    [REAL.goal, 39_999, 0],
+    [REAL.goal, 40_000, 10],
+    [REAL.goal, 44_999, 10],
+    [REAL.goal, 45_000, 20],
+    [REAL.goal, 45_999, 20],
+    [REAL.goal, 46_000, 22],
+    [REAL.goal, 47_000, 24],
+  ];
+
+  for (const [goal, views, expected] of cases) {
+    it(`${views} views pays ${expected}`, () => {
+      assert.equal(bonusFor(views, goal), expected);
+    });
+  }
+
+  it("stretch replaces tier 1 instead of stacking", () => {
+    assert.equal(bonusFor(165_000, NASH.goal), 140);
+    assert.notEqual(bonusFor(165_000, NASH.goal), 65 + 140);
+    assert.equal(bonusFor(45_000, REAL.goal), 20);
+    assert.notEqual(bonusFor(45_000, REAL.goal), 10 + 20);
+  });
+
+  it("describes the next milestone and uncapped extra", () => {
+    const tier = describeBonus(140_000, NASH.goal);
+    assert.equal(tier.status, "none");
+    assert.equal(tier.next.kind, "tier1");
+    assert.equal(tier.next.viewsNeeded, 10_000);
+
+    const stretch = describeBonus(160_000, NASH.goal);
+    assert.equal(stretch.status, "tier1");
+    assert.equal(stretch.earned, 65);
+    assert.equal(stretch.next.viewsNeeded, 5_000);
+
+    const over = describeBonus(166_400, NASH.goal);
+    assert.equal(over.status, "stretch");
+    assert.equal(over.earned, 145);
+    assert.equal(over.uncappedBonus, 5);
+    assert.equal(over.pastStretch, 1_400);
+    assert.equal(over.next.viewsNeeded, 600);
+  });
+});
+
+describe("text and paths", () => {
+  it("decodes WordPress entities, including a second pass", () => {
+    assert.equal(decodeHtmlEntities("Nashville&#8217;s"), "Nashville\u2019s");
+    assert.equal(decodeHtmlEntities("A &#x2013; B"), "A \u2013 B");
+    assert.equal(decodeHtmlEntities("A &#X2014; B"), "A \u2014 B");
+    assert.equal(decodeHtmlEntities("Food &amp; Drink"), "Food & Drink");
+    assert.equal(decodeHtmlEntities("Hot &ndash; Chicken"), "Hot \u2013 Chicken");
+    assert.equal(decodeHtmlEntities("&amp;#8217;"), "\u2019");
+    assert.equal(decodeHtmlEntities("already plain"), "already plain");
+    assert.equal(decodeHtmlEntities("&nope;"), "&nope;");
+    assert.equal(decodeHtmlEntities("&#999999999;"), "&#999999999;");
+    assert.equal(
+      plainText({ rendered: "Vanderbilt&#8217;s Main <em>Hospital</em>" }),
+      "Vanderbilt\u2019s Main Hospital",
+    );
+  });
+
+  it("keeps likely post slugs and drops archives, files, and utility pages", () => {
+    assert.equal(isLikelyPostPath("/"), false);
+    assert.equal(isLikelyPostPath("/?utm=1"), false);
+    assert.equal(isLikelyPostPath("/category/food/"), false);
+    assert.equal(isLikelyPostPath("/tag/nashville"), false);
+    assert.equal(isLikelyPostPath("/page/2/"), false);
+    assert.equal(isLikelyPostPath("/author/rojesh/"), false);
+    assert.equal(isLikelyPostPath("/search/hot"), false);
+    assert.equal(isLikelyPostPath("/wp-admin"), false);
+    assert.equal(isLikelyPostPath("/wp-content/uploads/a.jpg"), false);
+    assert.equal(isLikelyPostPath("/photo.jpg"), false);
+    assert.equal(isLikelyPostPath("/best-post/amp"), false);
+    assert.equal(isLikelyPostPath("/about/"), false);
+    assert.equal(isLikelyPostPath("/privacy-policy"), false);
+    assert.equal(isLikelyPostPath("/hello-world/"), true);
+    assert.equal(isLikelyPostPath("/Hello-World/?utm=x"), true);
+    assert.equal(isLikelyPostPath("https://nashvilletodo.com/best-post/"), true);
+    assert.equal(slugFromPath("/hello-world"), "hello-world");
+    assert.equal(titleFromSlug("a-night-on-broadway"), "A Night on Broadway");
+    assert.equal(titleFromSlug("unknown-story"), "Unknown Story");
+  });
+});
+
+describe("America/Chicago month windows", () => {
+  it("anchors month boundaries on Central Time, including DST", () => {
+    assert.equal(new Date(monthRange("2026-01", NOW).startAt).toISOString(), "2026-01-01T06:00:00.000Z");
+    assert.equal(new Date(monthRange("2026-03", NOW).startAt).toISOString(), "2026-03-01T06:00:00.000Z");
+    assert.equal(new Date(monthRange("2026-07", NOW).startAt).toISOString(), "2026-07-01T05:00:00.000Z");
+    assert.equal(new Date(monthRange("2026-11", NOW).startAt).toISOString(), "2026-11-01T05:00:00.000Z");
+    assert.equal(new Date(monthRange("2026-12", NOW).startAt).toISOString(), "2026-12-01T06:00:00.000Z");
+
+    const november = monthRange("2026-11", NOW);
+    assert.equal(november.isCurrent, false);
+    assert.equal(november.endAt, Date.parse("2026-12-01T06:00:00.000Z") - 1);
+    assert.equal(november.daysInMonth, 30);
+
+    const current = monthRange("2026-12", NOW);
+    assert.equal(current.isCurrent, true);
+    assert.equal(current.endAt, NOW.getTime());
+    assert.equal(current.today, 18);
+    assert.equal(current.daysInMonth, 31);
+    assert.equal(new Date(queryEndAt(current, NOW)).toISOString(), "2026-12-18T18:30:00.000Z");
+  });
+
+  it("treats the Chicago calendar month as current across the UTC date line", () => {
+    const stillDecember = new Date("2027-01-01T04:00:00.000Z");
+    assert.equal(currentMonthKey(stillDecember), "2026-12");
+    assert.equal(monthRange("2026-12", stillDecember).isCurrent, true);
+    assert.equal(monthRange("2026-12", stillDecember).today, 31);
+
+    const stillNovember = new Date("2026-12-01T05:30:00.000Z");
+    assert.equal(currentMonthKey(stillNovember), "2026-11");
+    assert.equal(parseMonthParam("2026-12", stillNovember).error, "month is in the future");
+    assert.equal(parseMonthParam("", NOW).month, "2026-12");
+    assert.equal(parseMonthParam("2026-13", NOW).error, "month must be YYYY-MM");
+    assert.equal(parseMonthParam("2019-01", NOW).error, "month is out of range");
+  });
+
+  it("projects the current pace and leaves a closed month unchanged", () => {
+    const current = monthRange("2026-12", NOW);
+    const start = Date.parse("2026-12-01T06:00:00.000Z");
+    const monthEnd = Date.parse("2027-01-01T06:00:00.000Z");
+    const expected = Math.round(100_000 * ((monthEnd - start) / (NOW.getTime() - start)));
+    assert.equal(projectPageviews(100_000, current), expected);
+    assert.equal(projectPageviews(100_000, monthRange("2026-11", NOW)), 100_000);
+    assert.equal(dailyAverage(30_000, monthRange("2026-11", NOW)), 1000);
+
+    const ahead = assembleDashboard({
+      reports: [
+        fakeReport(NASH, 100_000, current),
+        fakeReport(REAL, 20_000, current),
+      ],
+      range: current,
+      queryEnd: queryEndAt(current, NOW),
+      generatedAt: NOW,
+      warnings: [],
+    });
+    assert.equal(ahead.summary.pageviews, 120_000);
+    assert.equal(ahead.summary.earnedBonus, 0);
+    assert.equal(ahead.summary.projectedBonus, bonusFor(expected, NASH.goal));
+    assert.equal(ahead.isCurrent, true);
+  });
+
+  it("builds a full daily series and reads Umami dates", () => {
+    const range = monthRange("2026-12", NOW);
+    const series = buildDailySeries({
+      pageviews: [
+        { x: "2026-12-01", y: 10 },
+        { x: "2026-12-02 00:00:00", y: "5" },
+        { x: Date.parse("2026-12-18T18:00:00.000Z"), y: 7 },
+      ],
+      sessions: [{ x: "2026-12-01", y: 4 }],
+    }, range);
+    assert.equal(series.length, 31);
+    assert.equal(series[0].pageviews, 10);
+    assert.equal(series[0].sessions, 4);
+    assert.equal(series[1].pageviews, 5);
+    assert.equal(series[17].pageviews, 7);
+    assert.equal(series[18].future, true);
+    assert.equal(series[18].pageviews, null);
+    assert.equal(dateKeyFromPoint(Date.parse("2026-12-01T04:00:00.000Z")), "2026-11-30");
+  });
+});
+
+describe("post and category rollup", () => {
+  it("matches titles, decodes entities, and ranks categories from the top posts", () => {
+    const range = monthRange("2026-12", NOW);
+    const report = buildSiteReport({
+      site: NASH,
+      stats: { pageviews: 10_000, visitors: 4_000, visits: 5_000, bounces: 1_000, totaltime: 20 },
+      series: { pageviews: [], sessions: [] },
+      metrics: [
+        { x: "/", y: 9000 },
+        { x: "/category/food/", y: 8000 },
+        { x: "/best-hot-chicken/", y: 3000 },
+        { x: "/best-hot-chicken", y: 500 },
+        { x: "/second-post/", y: 2000 },
+        { x: "/unknown-story/", y: 800 },
+        { x: "/about/", y: 7000 },
+        { x: "/wp-json/wp/v2/posts", y: 50 },
+      ],
+      wpPosts: [
+        {
+          id: 1,
+          slug: "best-hot-chicken",
+          link: "https://nashvilletodo.com/best-hot-chicken/",
+          title: { rendered: "Nashville&#8217;s Best Hot Chicken &amp; Pie" },
+          categories: [4, 9],
+        },
+        {
+          id: 2,
+          slug: "second-post",
+          link: "https://nashvilletodo.com/second-post/",
+          title: { rendered: "Second &ndash; Post" },
+          categories: [4],
+        },
+      ],
+      wpCategories: [
+        { id: 4, name: "Food &amp; Drink", slug: "food-and-drink", count: 12 },
+        { id: 9, name: "Music", slug: "music", count: 3 },
+      ],
+      range,
+    });
+
+    assert.equal(report.posts.length, 3);
+    assert.equal(report.posts[0].slug, "best-hot-chicken");
+    assert.equal(report.posts[0].pageviews, 3500);
+    assert.equal(report.posts[0].title, "Nashville\u2019s Best Hot Chicken & Pie");
+    assert.equal(report.posts[0].share, 35);
+    assert.deepEqual(report.posts[0].categories.map((category) => category.name), ["Food & Drink", "Music"]);
+    assert.equal(report.posts[1].title, "Second \u2013 Post");
+    assert.equal(report.posts[2].matched, false);
+    assert.equal(report.posts[2].title, "Unknown Story");
+    assert.equal(report.posts[2].categories.length, 0);
+
+    assert.equal(report.categories[0].name, "Food & Drink");
+    assert.equal(report.categories[0].pageviews, 5500);
+    assert.equal(report.categories[0].postCount, 2);
+    assert.equal(report.categories[0].share, 55);
+    assert.equal(report.categories[0].topPost.slug, "best-hot-chicken");
+    assert.equal(report.categories[1].name, "Music");
+    assert.equal(report.categories[1].pageviews, 3500);
+    assert.equal(report.bonus.earned, 0);
+  });
+
+  it("keeps only the top 20 paths", () => {
+    const metrics = Array.from({ length: 25 }, (_, index) => ({
+      x: `/post-${String(index).padStart(2, "0")}/`,
+      y: 1000 - index,
+    }));
+    const report = buildSiteReport({
+      site: REAL,
+      stats: { pageviews: 50_000, visitors: 1, visits: 1, bounces: 0, totaltime: 0 },
+      series: {},
+      metrics,
+      wpPosts: [],
+      wpCategories: [],
+      range: monthRange("2026-11", NOW),
+    });
+    assert.equal(report.posts.length, 20);
+    assert.equal(report.posts[0].slug, "post-00");
+    assert.equal(report.posts[19].slug, "post-19");
+    assert.equal(report.bonus.earned, 20 + Math.floor((50_000 - 45_000) / 1000) * 2);
+  });
+});
+
+describe("dashboard API", () => {
+  it("returns the missing-key payload without calling upstream", async () => {
+    const calls = mockFetch(() => {
+      throw new Error("upstream should not be called");
+    });
+    try {
+      for (const key of ["", "   ", undefined]) {
+        const response = await handleDashboardRequest(request("/rojesh/api/dashboard"), { UMAMI_API_KEY: key }, NOW);
+        assert.equal(response.status, 503);
+        assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+        assert.equal(response.headers.get("X-Robots-Tag"), "noindex, nofollow");
+        assert.deepEqual(await response.json(), {
+          error: "UMAMI_API_KEY is not configured yet",
+          code: "MISSING_UMAMI_KEY",
+        });
+      }
+      assert.equal(calls.length, 0);
+    } finally {
+      calls.restore();
+    }
+  });
+
+  it("rejects a bad month and a future month", async () => {
+    const calls = mockFetch(() => json({}));
+    try {
+      const bad = await handleDashboardRequest(request("/rojesh/api/dashboard?month=2026-13"), { UMAMI_API_KEY: "k" }, NOW);
+      assert.equal(bad.status, 400);
+      assert.equal((await bad.json()).code, "BAD_MONTH");
+      const future = await handleDashboardRequest(request("/rojesh/api/dashboard?month=2027-01"), { UMAMI_API_KEY: "k" }, NOW);
+      assert.equal(future.status, 400);
+      assert.equal(calls.length, 0);
+    } finally {
+      calls.restore();
+    }
+  });
+
+  it("loads both blogs, caches upstream calls, and hides the API key", async () => {
+    const calls = mockFetch(liveUpstream);
+    const cache = installCache();
+    try {
+      const response = await handleDashboardRequest(request("/rojesh/api/dashboard?month=2026-12"), {
+        UMAMI_API_KEY: "umami-test",
+      }, NOW);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+      assert.equal(response.headers.get("CDN-Cache-Control"), "no-store");
+      assert.equal(response.headers.get("X-Robots-Tag"), "noindex, nofollow");
+      const body = await response.json();
+      assert.equal(body.month, "2026-12");
+      assert.equal(body.timezone, "America/Chicago");
+      assert.equal(body.window.startAt, Date.parse("2026-12-01T06:00:00.000Z"));
+      assert.equal(body.dataThrough, "2026-12-18T18:30:00.000Z");
+      assert.equal(body.summary.pageviews, 172_432 + 46_250);
+      assert.equal(body.summary.earnedBonus, 175 + 22);
+      assert.equal(body.sites[0].bonus.earned, 175);
+      assert.equal(body.sites[0].bonus.uncappedBonus, 35);
+      assert.equal(body.sites[1].bonus.earned, 22);
+      assert.equal(body.sites[0].posts[0].title, "Nashville\u2019s Best Hot Chicken & Pie");
+      assert.equal(body.sites[0].posts[0].pageviews, 3500);
+      assert.equal(body.sites[0].categories[0].name, "Food & Drink");
+      assert.equal(body.sites[0].daily[0].pageviews, 1000);
+      assert.equal(body.sites[0].daily[18].future, true);
+
+      const umami = calls.filter((call) => call.url.includes("api.umami.is"));
+      assert.ok(umami.some((call) => call.url.includes(`${NASH.websiteId}/stats`)));
+      assert.ok(umami.some((call) => call.url.includes(`${REAL.websiteId}/pageviews`) && call.url.includes("unit=day") && call.url.includes("America")));
+      assert.ok(umami.some((call) => call.url.includes("/metrics") && call.url.includes("type=path") && call.url.includes("limit=100")));
+      assert.ok(umami.every((call) => new Headers(call.init.headers).get("x-umami-api-key") === "umami-test"));
+      assert.equal(JSON.stringify(body).includes("umami-test"), false);
+      assert.ok(calls.some((call) => call.url.includes("slug%5B%5D=best-hot-chicken")));
+      assert.ok(calls.some((call) => call.url.includes("/wp-json/wp/v2/categories")));
+
+      const firstWave = calls.length;
+      const again = await handleDashboardRequest(request("/rojesh/api/dashboard?month=2026-12"), {
+        UMAMI_API_KEY: "umami-test",
+      }, NOW);
+      assert.equal(again.status, 200);
+      await again.json();
+      assert.equal(calls.length, firstWave);
+      cache.restore();
+    } finally {
+      calls.restore();
+    }
+  });
+
+  it("turns an Umami 401 into a key error and keeps a single-site failure partial", async () => {
+    const denied = mockFetch(() => json({ error: { message: "Invalid API key." } }, 401));
+    try {
+      const response = await handleDashboardRequest(request("/rojesh/api/dashboard"), { UMAMI_API_KEY: "bad" }, NOW);
+      assert.equal(response.status, 502);
+      const body = await response.json();
+      assert.equal(body.code, "UMAMI_UNAUTHORIZED");
+      assert.equal(JSON.stringify(body).includes("bad"), false);
+    } finally {
+      denied.restore();
+    }
+
+    const partial = mockFetch((url, init) => {
+      if (url.includes(NASH.websiteId)) return json({ message: "nope" }, 500);
+      return liveUpstream(url, init);
+    });
+    installCache();
+    try {
+      const response = await handleDashboardRequest(request("/rojesh/api/dashboard"), { UMAMI_API_KEY: "umami-test" }, NOW);
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.sites[0].available, false);
+      assert.equal(body.sites[1].available, true);
+      assert.equal(body.summary.pageviews, 46_250);
+      assert.ok(body.warnings.some((warning) => warning.site === "nashville"));
+    } finally {
+      partial.restore();
+    }
+  });
+});
+
+describe("worker gate", () => {
+  it("redirects the unhyphenated dashboard alias", async () => {
+    const env = { ASSETS: assets() };
+    for (const path of ["/rojesh/monthlydashboard", "/rojesh/monthlydashboard/"]) {
+      const response = await worker.fetch(new Request(`https://alexhawker.me${path}?month=2026-11`), env);
+      assert.equal(response.status, 302);
+      assert.equal(response.headers.get("Location"), "/rojesh/monthly-dashboard/?month=2026-11");
+      assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+      assert.equal(response.headers.get("X-Robots-Tag"), "noindex, nofollow");
+    }
+  });
+
+  it("requires the rojesh cookie before it talks about Umami", async () => {
+    const env = { ROJESH_PASSWORD: "secret-pass", ASSETS: assets() };
+    const anonymous = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard"), env);
+    assert.equal(anonymous.status, 401);
+    assert.equal((await anonymous.json()).code, "UNAUTHENTICATED");
+
+    const method = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", { method: "POST" }), env);
+    assert.equal(method.status, 405);
+    assert.equal((await method.json()).code, "METHOD_NOT_ALLOWED");
+    assert.match(method.headers.get("Content-Type"), /application\/json/);
+
+    const cookie = await signIn(env);
+    const missing = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", {
+      headers: { Cookie: cookie },
+    }), env);
+    assert.equal(missing.status, 503);
+    assert.deepEqual(await missing.json(), {
+      error: "UMAMI_API_KEY is not configured yet",
+      code: "MISSING_UMAMI_KEY",
+    });
+
+    const head = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", {
+      method: "HEAD",
+      headers: { Cookie: cookie },
+    }), env);
+    assert.equal(head.status, 503);
+    assert.equal(await head.text(), "");
+    assert.equal(head.headers.get("X-Robots-Tag"), "noindex, nofollow");
+  });
+
+  it("still gates the pages and serves them after sign-in", async () => {
+    let assetCalls = 0;
+    const env = {
+      ROJESH_PASSWORD: "secret-pass",
+      ASSETS: {
+        fetch() {
+          assetCalls += 1;
+          return new Response("<html>dashboard</html>", {
+            status: 200,
+            headers: { "Content-Type": "text/html; charset=utf-8" },
+          });
+        },
+      },
+    };
+    const locked = await worker.fetch(new Request("https://alexhawker.me/rojesh/monthly-dashboard/"), env);
+    assert.equal(locked.status, 200);
+    assert.match(await locked.text(), /Sign in/);
+    assert.equal(assetCalls, 0);
+
+    const wrong = await worker.fetch(new Request("https://alexhawker.me/rojesh/", {
+      method: "POST",
+      headers: { Origin: "https://alexhawker.me", "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ password: "nope", next: "/rojesh/" }),
+    }), env);
+    assert.equal(wrong.status, 401);
+    assert.match(await wrong.text(), /not correct/);
+
+    const cookie = await signIn(env);
+    const open = await worker.fetch(new Request("https://alexhawker.me/rojesh/monthly-dashboard/", {
+      headers: { Cookie: cookie },
+    }), env);
+    assert.equal(open.status, 200);
+    assert.match(await open.text(), /dashboard/);
+    assert.equal(open.headers.get("Cache-Control"), "private, no-store");
+    assert.equal(open.headers.get("X-Robots-Tag"), "noindex, nofollow");
+    assert.equal(assetCalls, 1);
+
+    const home = await worker.fetch(new Request("https://alexhawker.me/"), env);
+    assert.equal(home.status, 200);
+    assert.equal(assetCalls, 2);
+  });
+});
+
+describe("dashboard page", () => {
+  it("includes the live view, the GA4 note, and the same bonus formula", () => {
+    const html = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
+    const script = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.js", import.meta.url), "utf8");
+    assert.match(html, /Monthly dashboard/);
+    assert.match(html, /href="\/rojesh\/"/);
+    assert.match(html, /action="\/rojesh\/logout"/);
+    assert.match(html, /Google Analytics \(GA4\)/);
+    assert.match(html, /Facebook page views/);
+    assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.css/);
+    assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.js/);
+    assert.match(script, /return goal\.stretch\.bonus \+ steps \* goal\.overage\.bonus/);
+    assert.match(script, /if \(safe >= goal\.tier1\.views\) return goal\.tier1\.bonus/);
+    assert.match(script, /Both sites/);
+    assert.match(script, /Top \$\{count\}/);
+    assert.match(script, /Clear filter/);
+  });
+});
+
+function fakeReport(site, pageviews, range) {
+  return buildSiteReport({
+    site,
+    stats: { pageviews, visitors: 10, visits: 10, bounces: 1, totaltime: 1 },
+    series: {},
+    metrics: [],
+    wpPosts: [],
+    wpCategories: [],
+    range,
+  });
+}
+
+function request(path) {
+  return new Request(`https://alexhawker.me${path}`);
+}
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function liveUpstream(url, init) {
+  const headers = new Headers(init?.headers || {});
+  if (url.includes("api.umami.is")) {
+    if (headers.get("x-umami-api-key") !== "umami-test") return json({ error: "nope" }, 401);
+    if (url.includes("/stats")) {
+      const pageviews = url.includes(NASH.websiteId) ? 172_432 : 46_250;
+      return json({ pageviews, visitors: 1000, visits: 800, bounces: 100, totaltime: 50, comparison: {} });
+    }
+    if (url.includes("/pageviews")) {
+      return json({
+        pageviews: [{ x: "2026-12-01", y: 1000 }, { x: "2026-12-02 00:00:00", y: 2000 }],
+        sessions: [{ x: "2026-12-01", y: 800 }],
+      });
+    }
+    if (url.includes("/metrics")) {
+      return json([
+        { x: "/", y: 5000 },
+        { x: "/category/food/", y: 4000 },
+        { x: "/best-hot-chicken/", y: 3000 },
+        { x: "/best-hot-chicken", y: 500 },
+        { x: "/unknown-story/", y: 900 },
+        { x: "/about/", y: 8000 },
+        { x: "/wp-admin/", y: 100 },
+        { x: "/?utm=newsletter", y: 50 },
+      ]);
+    }
+  }
+  if (url.includes("/wp-json/wp/v2/categories")) {
+    return json([{ id: 4, name: "Food &amp; Drink", slug: "food-and-drink", count: 6 }]);
+  }
+  if (url.includes("/wp-json/wp/v2/posts")) {
+    const origin = url.includes("realtennesseelife.com") ? "https://realtennesseelife.com" : "https://nashvilletodo.com";
+    return json([{
+      id: 9,
+      slug: "best-hot-chicken",
+      link: `${origin}/best-hot-chicken/`,
+      title: { rendered: "Nashville&#8217;s Best Hot Chicken &amp; Pie" },
+      categories: [4],
+    }]);
+  }
+  return json({ error: `unexpected ${url}` }, 500);
+}
+
+function mockFetch(handler) {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    const url = typeof input === "string" ? input : input.url;
+    calls.push({ url, init });
+    return handler(url, init);
+  };
+  calls.restore = () => {
+    globalThis.fetch = original;
+  };
+  return calls;
+}
+
+function installCache() {
+  const store = new Map();
+  const original = globalThis.caches;
+  globalThis.caches = {
+    default: {
+      async match(request) {
+        const hit = store.get(request.url);
+        return hit ? hit.clone() : undefined;
+      },
+      async put(request, response) {
+        store.set(request.url, response.clone());
+      },
+    },
+  };
+  return {
+    restore() {
+      globalThis.caches = original;
+    },
+  };
+}
+
+function assets() {
+  return {
+    fetch: async () => new Response("asset", { status: 200, headers: { "Content-Type": "text/html" } }),
+  };
+}
+
+async function signIn(env) {
+  const response = await worker.fetch(new Request("https://alexhawker.me/rojesh/", {
+    method: "POST",
+    headers: {
+      Origin: "https://alexhawker.me",
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ password: "secret-pass", next: "/rojesh/monthly-dashboard/" }),
+  }), env);
+  assert.equal(response.status, 303);
+  const cookie = response.headers.get("Set-Cookie") || "";
+  assert.match(cookie, /^rojesh_session=/);
+  return cookie.split(";")[0];
+}
