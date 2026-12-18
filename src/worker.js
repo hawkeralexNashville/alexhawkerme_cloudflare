@@ -1,12 +1,16 @@
 /**
- * Password gate for /rojesh and everything under it.
+ * Password gate for /rojesh and everything under it, plus the monthly
+ * dashboard API.
  *
  * Workers Static Assets serves the public site directly. wrangler.jsonc
  * sets run_worker_first for /rojesh and /rojesh/*, so this module always
  * runs before those files can be returned. The password is the Worker
  * secret ROJESH_PASSWORD. When that secret is missing, the section stays
- * closed.
+ * closed. /rojesh/api/dashboard also requires that cookie, then reads
+ * UMAMI_API_KEY.
  */
+
+import { handleDashboardRequest, privateJson } from "./dashboard.js";
 
 const COOKIE_NAME = "rojesh_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -38,6 +42,17 @@ export default {
 };
 
 async function handleProtected(request, env, url) {
+  const alias = dashboardAlias(url);
+  if (alias && (request.method === "GET" || request.method === "HEAD")) {
+    return new Response(null, {
+      status: 302,
+      headers: {
+        Location: alias,
+        ...PRIVATE_HEADERS,
+      },
+    });
+  }
+
   const secret = env.ROJESH_PASSWORD;
   if (typeof secret !== "string" || secret.length === 0) {
     return renderMessage({
@@ -46,6 +61,10 @@ async function handleProtected(request, env, url) {
       heading: "Access is not configured yet",
       lede: "This section is closed.",
     });
+  }
+
+  if (isDashboardApi(url.pathname)) {
+    return handleDashboardGate(request, env, secret);
   }
 
   if (request.method === "POST" && url.pathname === "/rojesh/logout") {
@@ -150,6 +169,46 @@ async function handleLogin(request, secret, url) {
 
 function isProtectedPath(pathname) {
   return pathname === "/rojesh" || pathname.startsWith("/rojesh/");
+}
+
+function dashboardAlias(url) {
+  if (url.pathname !== "/rojesh/monthlydashboard" && url.pathname !== "/rojesh/monthlydashboard/") {
+    return "";
+  }
+  return `/rojesh/monthly-dashboard/${url.search}`;
+}
+
+function isDashboardApi(pathname) {
+  return pathname === "/rojesh/api/dashboard" || pathname === "/rojesh/api/dashboard/";
+}
+
+async function handleDashboardGate(request, env, secret) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return privateJson(
+      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
+      405,
+      { Allow: "GET, HEAD" },
+    );
+  }
+
+  const token = readCookie(request.headers.get("Cookie"), COOKIE_NAME);
+  if (!(await sessionIsValid(token, secret))) {
+    return privateJson({ error: "Sign in required", code: "UNAUTHENTICATED" }, 401);
+  }
+
+  try {
+    const response = await handleDashboardRequest(request, env);
+    if (request.method === "HEAD") {
+      await response.body?.cancel?.();
+      return new Response(null, { status: response.status, headers: response.headers });
+    }
+    return response;
+  } catch {
+    return privateJson(
+      { error: "The dashboard could not be built.", code: "DASHBOARD_FAILED" },
+      500,
+    );
+  }
 }
 
 function formAction(pathname) {
