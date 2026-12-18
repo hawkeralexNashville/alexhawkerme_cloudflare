@@ -2,33 +2,9 @@ const TIMEZONE = "America/Chicago";
 const app = document.querySelector("#app");
 
 const FACEBOOK_GOAL = {
-  tier1: { views: 15_000_000, bonus: 50 },
-  stretch: { views: 16_000_000, bonus: 100 },
-  overage: { views: 1_000_000, bonus: 50 },
+  tier1: { views: 15_000_000 },
+  stretch: { views: 16_000_000 },
 };
-
-const BLOG_DEFAULTS = [
-  {
-    key: "nashville",
-    name: "Nashville To Do",
-    url: "https://nashvilletodo.com",
-    goal: {
-      tier1: { views: 150_000, bonus: 65 },
-      stretch: { views: 165_000, bonus: 140 },
-      overage: { views: 1_000, bonus: 5 },
-    },
-  },
-  {
-    key: "realtn",
-    name: "Real Tennessee",
-    url: "https://realtennesseelife.com",
-    goal: {
-      tier1: { views: 40_000, bonus: 10 },
-      stretch: { views: 45_000, bonus: 20 },
-      overage: { views: 1_000, bonus: 2 },
-    },
-  },
-];
 
 const state = {
   month: monthFromLocation(),
@@ -46,8 +22,6 @@ const state = {
   fbQuery: "",
   fbTopic: null,
   fbType: null,
-  simulator: {},
-  dirty: false,
   loading: false,
 };
 
@@ -65,7 +39,7 @@ function boot() {
   setInterval(refreshStamp, 30_000);
 }
 
-async function load({ preserveSimulator = false } = {}) {
+async function load() {
   state.loading = true;
   const refresh = document.querySelector(".refresh");
   if (refresh) refresh.disabled = true;
@@ -79,11 +53,6 @@ async function load({ preserveSimulator = false } = {}) {
     state.umami = umami;
     state.facebook = facebook;
     state.data = umami.status === "ready" ? umami.data : null;
-    if (!preserveSimulator) {
-      state.dirty = false;
-      state.simulator = {};
-      for (const site of simulatorSites()) state.simulator[site.key] = site.stats.pageviews;
-    }
     if (state.category && state.data && !categoryStillExists(state.category, state.data)) state.category = null;
     if (state.fbTopic && facebook.status === "ready" && !facebook.data.topics.some((topic) => topic.slug === state.fbTopic)) {
       state.fbTopic = null;
@@ -173,7 +142,7 @@ function renderSetup() {
     el("p", { class: "cheer", text: "The blogs are ready. They need the Umami API key before the live numbers can load. Facebook still reads its manual snapshot." }),
     el("ol", {}, [
       el("li", {}, ["Add a Cloudflare Worker secret named ", el("code", { text: "UMAMI_API_KEY" }), "."]),
-      el("li", {}, ["Use the same kind of secret as ", el("code", { text: "ROJESH_PASSWORD" }), "."]),
+      el("li", { text: "Store it with the other Worker secrets, then refresh this page." }),
       el("li", { text: "Refresh this page. Nashville To Do and Real Tennessee will load together." }),
     ]),
     actionButton("Refresh", () => load()),
@@ -193,19 +162,18 @@ function renderTrouble(message) {
     el("h2", { text: "Stats didn’t load" }),
     el("p", { text: message }),
   ]);
-  section.append(actionButton("Try again", () => load({ preserveSimulator: state.dirty })));
+  section.append(actionButton("Try again", () => load()));
   app.replaceChildren(section);
 }
 
 function renderDashboard() {
   const data = state.data;
   const label = data?.label || (state.facebook?.data ? longMonth(state.facebook.data.month) : "Monthly");
-  document.title = `${label} · Monthly dashboard`;
+  document.title = `${label} · Pages Dashboard`;
   const nodes = [renderFacebookBanner(), renderSwitchbar(), renderSummary()];
   if (state.view !== "facebook") nodes.push(renderBlogStatus());
   const goals = renderGoals();
   if (goals) nodes.push(goals);
-  nodes.push(renderSimulator());
   if (state.view !== "facebook" && data) {
     nodes.push(renderCategoryPanel(data), renderPostPanel(data));
   }
@@ -277,7 +245,7 @@ function monthControls() {
     load();
   });
   const refresh = el("button", { class: "refresh", type: "button", text: "Refresh" });
-  refresh.addEventListener("click", () => load({ preserveSimulator: true }));
+  refresh.addEventListener("click", () => load());
   const stamp = state.data?.generatedAt
     ? updatedLabel(state.data.generatedAt)
     : state.umami?.status === "error"
@@ -296,7 +264,7 @@ function renderBlogStatus() {
       el("h2", { text: "Blog stats didn’t load" }),
       el("p", { text: state.umami.message || "Umami didn’t return stats." }),
     ]);
-    section.append(actionButton("Try the blogs again", () => load({ preserveSimulator: state.dirty })));
+    section.append(actionButton("Try the blogs again", () => load()));
     return section;
   }
   if (state.data) return renderWarnings(state.data);
@@ -309,49 +277,61 @@ function renderWarnings(data) {
 }
 
 function renderSummary() {
-  const totals = bonusTotals();
   const blogs = state.umami?.status === "ready" ? state.data : null;
   const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
-  const blogValue = blogs ? formatInt(blogs.summary.pageviews) : "—";
+  const blogViews = blogs ? blogs.summary.pageviews : null;
+  const fbViews = facebook ? facebook.summary.views : null;
+  const blogVisitors = blogs ? blogs.summary.visitors : null;
+  const fbViewers = facebook ? facebook.summary.viewers : null;
+  const blogProjected = blogs ? blogs.summary.projectedPageviews : null;
+  const fbProjected = facebook ? facebook.summary.projectedViews : null;
+  const open = Boolean(
+    blogs?.isCurrent
+    || (facebook && facebook.summary.daysCovered < facebook.summary.daysInMonth),
+  );
+  const pace = sumPresent(open ? [blogProjected, fbProjected] : [blogViews, fbViews]);
   const blogNote = blogs
-    ? `${formatInt(blogs.summary.visitors)} unique visitors · ${blogs.label}`
+    ? `${formatInt(blogVisitors)} unique visitors · ${blogs.label}`
     : state.umami?.status === "missing-key"
       ? "Umami key needed for both blogs"
-      : "Umami didn’t return blog stats";
-  const fbValue = facebook ? formatInt(facebook.summary.views) : "—";
+      : state.umami?.status === "error"
+        ? "Umami didn’t return blog stats"
+        : "Blog stats aren’t available yet";
   const fbNote = facebook
     ? `${facebook.dateRange.label} · ${formatInt(facebook.summary.postCount)} posts`
     : "No Facebook upload yet for this month";
-  const projectedNote = blogs?.isCurrent || (facebook && facebook.summary.daysCovered < facebook.summary.daysInMonth)
-    ? "If the current pace holds through month-end"
-    : "Closed stretch of data — same as the earned bonus";
   return el("section", { class: "summary", "aria-label": "Month summary" }, [
-    moneyTile("Total earned bonus", signedMoney(totals.earned), totals.parts.join(" · ") || "No goal has reached tier 1 yet"),
-    moneyTile("Projected total bonus", signedMoney(totals.projected), projectedNote),
-    tile("Blog pageviews", blogValue, blogNote),
-    tile("Facebook views", fbValue, fbNote, "facebook"),
+    tile("Combined blog pageviews", displayCount(blogViews), blogNote),
+    tile("Real Tennessee Facebook views", displayCount(fbViews), fbNote, "facebook"),
+    tile("Total visitors / viewers", displayCount(sumPresent([blogVisitors, fbViewers])), visitorsNote(blogVisitors, fbViewers)),
+    tile("Month-end pace", displayCount(pace), paceSummaryNote(open, blogs, facebook)),
   ]);
 }
 
-function bonusTotals() {
-  let earned = 0;
-  let projected = 0;
+function displayCount(value) {
+  return value == null ? "—" : formatInt(value);
+}
+
+function sumPresent(values) {
+  const present = values.filter((value) => value != null && Number.isFinite(Number(value)));
+  if (!present.length) return null;
+  return present.reduce((total, value) => total + Number(value), 0);
+}
+
+function visitorsNote(blogVisitors, fbViewers) {
+  if (blogVisitors != null && fbViewers != null) return "Blog visitors and Facebook viewers, counted on their own";
+  if (blogVisitors != null) return "Unique visitors across both blogs";
+  if (fbViewers != null) return "Facebook viewers, added up from each post";
+  return "Visitors and viewers show up once stats load";
+}
+
+function paceSummaryNote(open, blogs, facebook) {
   const parts = [];
-  if (state.umami?.status === "ready") {
-    for (const site of state.data.sites.filter((item) => item.available)) {
-      earned += site.bonus.earned;
-      projected += site.bonus.projected;
-      parts.push(`${shortName(site)} ${signedMoney(site.bonus.earned)}`);
-    }
-  }
-  if (state.facebook?.status === "ready") {
-    const summary = state.facebook.data.summary;
-    const earnedFb = bonusFor(summary.views, FACEBOOK_GOAL);
-    earned += earnedFb;
-    projected += bonusFor(summary.projectedViews, FACEBOOK_GOAL);
-    parts.push(`Facebook ${signedMoney(earnedFb)}`);
-  }
-  return { earned, projected, parts };
+  if (blogs) parts.push("blogs");
+  if (facebook) parts.push("Facebook");
+  const who = parts.length ? parts.join(" and ") : "available stats";
+  if (!open) return `Closed month · final ${who} total`;
+  return `Projected ${who} total if this pace holds`;
 }
 
 function tile(label, value, note, extraClass = "") {
@@ -360,10 +340,6 @@ function tile(label, value, note, extraClass = "") {
     el("p", { class: "tile-value", text: value }),
     el("p", { class: "tile-note", text: note }),
   ]);
-}
-
-function moneyTile(label, value, note) {
-  return tile(label, value, note, "money");
 }
 
 function renderGoals() {
@@ -392,8 +368,8 @@ function goalCard(site, data) {
 
   const track = el("div", { class: "track" }, [
     el("div", { class: "fill", "data-width": `${fillPct}%`, style: `--gold-at:${goldAt}` }),
-    el("span", { class: "tick", style: `left:${tierPct}%`, title: markerLabel(goal.tier1) }),
-    el("span", { class: "tick stretch", style: `left:${stretchPct}%`, title: markerLabel(goal.stretch) }),
+    el("span", { class: "tick", style: `left:${tierPct}%`, title: markerLabel(goal.tier1, "Target") }),
+    el("span", { class: "tick stretch", style: `left:${stretchPct}%`, title: markerLabel(goal.stretch, "Stretch") }),
   ]);
   if (pacePct != null) {
     track.append(el("span", {
@@ -420,23 +396,13 @@ function goalCard(site, data) {
       formatInt(views),
       el("span", { text: site.unitLabel || "pageviews this month" }),
     ]),
-    el("div", { class: site.postsPublished == null ? "stat-grid" : "stat-grid quad" }, site.postsPublished == null ? [
-      stat("Unique visitors", formatInt(site.stats.visitors)),
-      stat("Daily average", formatInt(site.dailyAverage)),
-      stat("Projected month-end", formatInt(site.projectedPageviews)),
-    ] : [
-      stat("Unique viewers", formatInt(site.stats.visitors), "Added up from each post. Someone who saw two posts is counted twice."),
-      stat("Posts published", formatInt(site.postsPublished)),
-      stat("Daily average", formatInt(site.dailyAverage)),
-      stat("Projected month-end", formatInt(site.projectedPageviews)),
-    ]),
+    el("div", { class: "stat-grid" }, goalStats(site)),
     el("div", { class: "meter", role: "img", "aria-label": meterLabel(site, data, status) }, [
       track,
       legend(goal, data, pacePct),
     ]),
     el("p", { class: "need", text: needLine(site) }),
     el("p", { class: "fine", text: paceLine(site, data) }),
-    site.qualify ? el("p", { class: "fine qualify", text: site.qualify }) : null,
     chartCard(site, data),
   ]);
   if (!site.available) {
@@ -447,8 +413,8 @@ function goalCard(site, data) {
 
 function legend(goal, data, pacePct) {
   const items = [
-    el("span", {}, [el("i"), markerLabel(goal.tier1)]),
-    el("span", { class: "stretch-key" }, [el("i"), markerLabel(goal.stretch)]),
+    el("span", {}, [el("i"), markerLabel(goal.tier1, "Target")]),
+    el("span", { class: "stretch-key" }, [el("i"), markerLabel(goal.stretch, "Stretch")]),
   ];
   if (pacePct != null) {
     items.push(el("span", { class: "pace-key" }, [
@@ -593,133 +559,24 @@ function dailyChart(days, site, data, tip) {
   return svg;
 }
 
-function renderSimulator() {
-  const sands = simulatorSites().map((site) => simulatorControl(site));
-  return el("section", { class: "simulator" }, [
-    el("div", { class: "sim-head" }, [
-      el("div", {}, [
-        el("p", { class: "eyebrow", text: "What if" }),
-        el("h2", { text: "Bonus sandbox" }),
-        el("p", { class: "cheer", text: "Try a target for either blog or the Facebook page. Stretch replaces tier 1, and every full block past stretch keeps adding." }),
-      ]),
-    ]),
-    el("div", { class: "sim-grid" }, [
-      el("div", { class: "sand" }, sands),
-      ticket(),
-    ]),
-  ]);
-}
-
-function simulatorControl(site) {
-  const goal = site.goal;
-  const actual = site.stats.pageviews;
-  const current = Number.isFinite(state.simulator[site.key]) ? state.simulator[site.key] : actual;
-  const max = sliderMax(site, current);
-  const step = site.sliderStep || 1000;
-  const range = el("input", {
-    class: `slider ${SITE_CLASS[site.key] || ""}`,
-    type: "range",
-    min: "0",
-    max: String(max),
-    step: String(step),
-    value: String(Math.min(current, max)),
-    "aria-label": `${site.name} view target`,
-  });
-  const number = el("input", {
-    type: "number",
-    min: "0",
-    step: site.key === "facebook" ? "1" : String(step),
-    inputmode: "numeric",
-    value: String(current),
-    "aria-label": `${site.name} views`,
-  });
-
-  const apply = (value, fromNumber) => {
-    const views = Math.max(0, Math.round(Number(value) || 0));
-    state.simulator[site.key] = views;
-    state.dirty = true;
-    if (fromNumber) {
-      const nextMax = sliderMax(site, views);
-      range.max = String(nextMax);
-      range.value = String(Math.min(views, nextMax));
-    } else {
-      number.value = String(views);
-    }
-    paintRange(range);
-    replaceTicket();
-  };
-  const paint = () => paintRange(range);
-  range.addEventListener("input", () => {
-    apply(range.value, false);
-    paint();
-  });
-  number.addEventListener("input", () => {
-    apply(number.value, true);
-    paint();
-  });
-  paint();
-
-  const presetRows = site.presets || [
-    ["This month", actual],
-    ["Tier 1", goal.tier1.views],
-    ["Stretch", goal.stretch.views],
-    ["+10k past stretch", goal.stretch.views + 10_000],
+function goalStats(site) {
+  const progress = milestoneProgress(site);
+  const stats = [
+    progress.status === "none"
+      ? stat("Of target", `${Math.round(progress.targetPct * 100)}%`)
+      : stat("Of stretch", `${Math.round(progress.stretchPct * 100)}%`),
   ];
-  const presets = el("div", { class: "presets" }, presetRows.map(([label, views]) => preset(label, views, apply)));
-  const note = site.key === "facebook" && state.facebook?.status !== "ready"
-    ? el("p", { class: "fine", text: "No upload for this month, so This month starts at zero." })
-    : null;
-
-  return el("div", { class: `blog-sim ${SITE_CLASS[site.key] || ""}` }, [
-    el("h3", { text: site.name }),
-    range,
-    el("div", { class: "sim-controls" }, [
-      el("label", { class: "number" }, [number, el("span", { text: "views" })]),
-    ]),
-    presets,
-    note,
-  ]);
-}
-
-function preset(label, views, apply) {
-  const button = el("button", { class: "preset", type: "button", text: label });
-  button.addEventListener("click", () => apply(views, true));
-  return button;
-}
-
-function ticket() {
-  return el("aside", { class: "ticket", id: "ticket", "aria-live": "polite" }, ticketContents());
-}
-
-function ticketContents() {
-  const rows = [];
-  let total = 0;
-  for (const site of simulatorSites()) {
-    const views = simulatorViews(site);
-    const earned = bonusFor(views, site.goal);
-    total += earned;
-    rows.push(el("div", {}, [
-      el("dt", { text: site.name }),
-      el("dd", { text: signedMoney(earned) }),
-    ]));
+  if (site.postsPublished == null) {
+    stats.push(stat("Unique visitors", formatInt(site.stats.visitors)));
+  } else {
+    stats.push(stat("Unique viewers", formatInt(site.stats.visitors), "Added up from each post. Someone who saw two posts is counted twice."));
+    stats.push(stat("Posts published", formatInt(site.postsPublished)));
   }
-  return [
-    el("div", {}, [
-      el("p", { class: "eyebrow", text: "Sandbox payout" }),
-      el("h3", { text: cheerFor(total) }),
-      el("dl", { class: "receipt" }, rows),
-    ]),
-    el("div", { class: "payout" }, [
-      el("span", { text: "Combined bonus" }),
-      el("strong", { text: signedMoney(total) }),
-    ]),
-  ];
-}
-
-function replaceTicket() {
-  const node = document.querySelector("#ticket");
-  if (!node) return;
-  node.replaceChildren(...ticketContents());
+  stats.push(
+    stat("Daily average", formatInt(site.dailyAverage)),
+    stat("Projected total", formatInt(site.projectedPageviews)),
+  );
+  return stats;
 }
 
 function renderCategoryPanel(data) {
@@ -1190,7 +1047,6 @@ function refreshFacebook() {
 function facebookSite(fb) {
   const views = fb.summary.views;
   const projected = fb.summary.projectedViews;
-  const bonus = describeBonus(views, FACEBOOK_GOAL);
   const open = fb.summary.daysCovered < fb.summary.daysInMonth;
   return {
     key: "facebook",
@@ -1205,17 +1061,7 @@ function facebookSite(fb) {
     dailyAverage: fb.summary.dailyAverage,
     projectedPageviews: projected,
     postsPublished: fb.summary.postCount,
-    bonus: { ...bonus, projected: bonusFor(projected, FACEBOOK_GOAL) },
     daily: facebookDays(fb),
-    sliderStep: 100_000,
-    sliderHeadroom: 6_000_000,
-    presets: [
-      ["This month", views],
-      ["Tier 1 (15M)", FACEBOOK_GOAL.tier1.views],
-      ["Stretch (16M)", FACEBOOK_GOAL.stretch.views],
-      ["+5M past stretch", FACEBOOK_GOAL.stretch.views + 5_000_000],
-    ],
-    qualify: "The page must remain restriction-free for the month to qualify for the bonus.",
     paceData: {
       label: longMonth(fb.month),
       isCurrent: open,
@@ -1243,41 +1089,6 @@ function facebookDays(fb) {
   return days;
 }
 
-function blogSites() {
-  if (state.umami?.status === "ready") return state.data.sites;
-  return BLOG_DEFAULTS.map((site) => ({
-    ...site,
-    available: false,
-    stats: { pageviews: 0, visitors: 0 },
-    projectedPageviews: 0,
-    bonus: describeBonus(0, site.goal),
-    daily: [],
-    posts: [],
-    categories: [],
-  }));
-}
-
-function simulatorSites() {
-  const facebook = state.facebook?.status === "ready"
-    ? facebookSite(state.facebook.data)
-    : {
-      key: "facebook",
-      name: "Real Tennessee Facebook",
-      goal: FACEBOOK_GOAL,
-      stats: { pageviews: 0 },
-      projectedPageviews: 0,
-      sliderStep: 100_000,
-      sliderHeadroom: 6_000_000,
-      presets: [
-        ["This month", 0],
-        ["Tier 1 (15M)", FACEBOOK_GOAL.tier1.views],
-        ["Stretch (16M)", FACEBOOK_GOAL.stretch.views],
-        ["+5M past stretch", FACEBOOK_GOAL.stretch.views + 5_000_000],
-      ],
-    };
-  return [...blogSites(), facebook];
-}
-
 function chartTip(day, site) {
   if (day.future) return "Later this month";
   if (day.postCount != null) {
@@ -1292,7 +1103,7 @@ function updateFootnote() {
   if (!node) return;
   const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
   const when = facebook ? `last updated ${manualStamp(facebook.updatedAt)}` : "no upload for the selected month yet";
-  node.textContent = `Nashville To Do and Real Tennessee update live through Umami. Real Tennessee Facebook page views update manually from a Meta export (${when}). Final month-end bonus payouts are verified in Google Analytics (GA4) and Meta. The Facebook page has to stay restriction-free for the month to qualify for that bonus.`;
+  node.textContent = `Nashville To Do and Real Tennessee track live through Umami. Real Tennessee Facebook is updated manually from a Meta export (${when}). Final monthly numbers are verified in Google Analytics and Meta.`;
 }
 
 function manualStamp(iso) {
@@ -1325,61 +1136,6 @@ function signedCount(value) {
   return number < 0 ? `-${text}` : text;
 }
 
-function bonusFor(views, goal) {
-  const raw = Number(views);
-  const safe = Number.isFinite(raw) ? Math.max(0, raw) : 0;
-  const block = goal.overage.views > 0 ? goal.overage.views : 1000;
-  if (safe >= goal.stretch.views) {
-    const steps = Math.floor((safe - goal.stretch.views) / block);
-    return goal.stretch.bonus + steps * goal.overage.bonus;
-  }
-  if (safe >= goal.tier1.views) return goal.tier1.bonus;
-  return 0;
-}
-
-function describeBonus(views, goal) {
-  const raw = Number(views);
-  const safe = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
-  const earned = bonusFor(safe, goal);
-  let status = "none";
-  if (safe >= goal.stretch.views) status = "stretch";
-  else if (safe >= goal.tier1.views) status = "tier1";
-  const pastStretch = Math.max(0, safe - goal.stretch.views);
-  const uncappedBonus = status === "stretch" ? earned - goal.stretch.bonus : 0;
-  const block = goal.overage.views > 0 ? goal.overage.views : 1000;
-  let next;
-  if (status === "none") {
-    next = { kind: "tier1", views: goal.tier1.views, bonus: goal.tier1.bonus, viewsNeeded: goal.tier1.views - safe };
-  } else if (status === "tier1") {
-    next = { kind: "stretch", views: goal.stretch.views, bonus: goal.stretch.bonus, viewsNeeded: goal.stretch.views - safe };
-  } else {
-    const into = pastStretch % block;
-    const viewsNeeded = into === 0 ? block : block - into;
-    next = { kind: "overage", views: safe + viewsNeeded, bonus: goal.overage.bonus, viewsNeeded };
-  }
-  return { earned, status, pastStretch, uncappedBonus, next };
-}
-
-function simulatorViews(site) {
-  const value = state.simulator[site.key];
-  return Number.isFinite(value) ? value : site.stats.pageviews;
-}
-
-function paintRange(range) {
-  const max = Number(range.max) || 1;
-  const value = Number(range.value) || 0;
-  const pct = Math.min(100, Math.max(0, (value / max) * 100));
-  range.style.background = `linear-gradient(90deg, var(--site, #ff4d3a) ${pct}%, #e4e9f2 ${pct}%)`;
-}
-
-function sliderMax(site, views) {
-  const goal = site.goal;
-  const headroom = site.sliderHeadroom ?? 20_000;
-  const step = site.sliderStep || 1000;
-  const basis = Math.max(goal.stretch.views + headroom, views, site.projectedPageviews || 0, site.stats.pageviews || 0);
-  return Math.ceil(basis / step) * step;
-}
-
 function scaleMax(site) {
   const basis = Math.max(site.stats.pageviews, site.projectedPageviews, site.goal.stretch.views);
   if (basis <= site.goal.stretch.views) return site.goal.stretch.views * 1.12;
@@ -1390,49 +1146,60 @@ function paceStatus(site, data) {
   const views = site.stats.pageviews;
   const goal = site.goal;
   if (views >= goal.stretch.views) return { label: "Stretch hit", tone: "hot" };
-  if (views >= goal.tier1.views) return { label: "Tier 1 hit", tone: "good" };
+  if (views >= goal.tier1.views) return { label: "Target hit", tone: "good" };
   if (!data.isCurrent) return { label: "Month closed", tone: "quiet" };
   if (site.projectedPageviews >= goal.stretch.views) return { label: "On stretch pace", tone: "good" };
-  if (site.projectedPageviews >= goal.tier1.views) return { label: "On tier 1 pace", tone: "good" };
+  if (site.projectedPageviews >= goal.tier1.views) return { label: "On target pace", tone: "good" };
   return { label: "Behind pace", tone: "warn" };
 }
 
+function milestoneProgress(site) {
+  const views = Math.max(0, Math.round(Number(site.stats.pageviews) || 0));
+  const target = site.goal.tier1.views;
+  const stretch = site.goal.stretch.views;
+  let status = "none";
+  if (views >= stretch) status = "stretch";
+  else if (views >= target) status = "target";
+  return {
+    status,
+    viewsToTarget: Math.max(0, target - views),
+    viewsToStretch: Math.max(0, stretch - views),
+    pastStretch: Math.max(0, views - stretch),
+    targetPct: target ? views / target : 0,
+    stretchPct: stretch ? views / stretch : 0,
+  };
+}
+
 function needLine(site) {
-  const next = site.bonus.next;
-  if (site.bonus.status === "stretch") {
-    const extra = site.bonus.uncappedBonus
-      ? `${formatInt(site.bonus.pastStretch)} past stretch · ${signedMoney(site.bonus.uncappedBonus)} uncapped`
-      : "Stretch is in. The next thousand views adds more.";
-    return `${extra}. ${formatInt(next.viewsNeeded)} views to the next ${signedMoney(next.bonus)}.`;
+  const progress = milestoneProgress(site);
+  const targetPct = Math.round(progress.targetPct * 100);
+  const stretchPct = Math.round(progress.stretchPct * 100);
+  if (progress.status === "stretch") {
+    return `Stretch reached · ${formatInt(progress.pastStretch)} views past Stretch · ${stretchPct}% of Stretch`;
   }
-  const name = next.kind === "stretch" ? "stretch" : "Tier 1";
-  return `${formatInt(next.viewsNeeded)} views to ${name} · ${signedMoney(next.bonus)}`;
+  if (progress.status === "target") {
+    return `Target reached · ${stretchPct}% of Stretch · ${formatInt(progress.viewsToStretch)} views to Stretch`;
+  }
+  return `${targetPct}% of Target · ${formatInt(progress.viewsToTarget)} views to Target · ${formatInt(progress.viewsToStretch)} views to Stretch`;
 }
 
 function paceLine(site, data) {
-  if (!data.isCurrent) return `${data.label} is closed. Projected bonus matches what was earned.`;
-  if (data.early) return "It’s early in the month, so this pace will swing as the days fill in.";
-  if (site.bonus.status === "stretch") return "Every new full thousand past stretch keeps adding to the bonus.";
+  const projected = `${formatInt(site.projectedPageviews)} projected by month-end`;
+  if (!data.isCurrent) return `${data.label} is closed. ${formatInt(site.stats.pageviews)} is the final total.`;
+  if (data.early) return `It’s early in the month, so this pace will swing as the days fill in. ${projected}.`;
+  if (site.stats.pageviews >= site.goal.stretch.views) return `Past Stretch, and the month is still open. ${projected}.`;
   const line = site.goal.stretch.views * data.monthProgress;
-  if (site.stats.pageviews >= line) return "Ahead of a straight-line pace to stretch.";
-  return "Behind a straight-line pace to stretch.";
+  if (site.stats.pageviews >= line) return `Ahead of a straight-line pace to Stretch. ${projected}.`;
+  return `Behind a straight-line pace to Stretch. ${projected}.`;
 }
 
 function meterLabel(site, data, status) {
-  return `${site.name}: ${formatInt(site.stats.pageviews)} pageviews, ${status.label}. Tier 1 is ${markerLabel(site.goal.tier1)}. Stretch is ${markerLabel(site.goal.stretch)}.`;
+  const noun = site.chartNoun || "pageviews";
+  return `${site.name} in ${data.label}: ${formatInt(site.stats.pageviews)} ${noun}, ${status.label}. Target is ${compactViews(site.goal.tier1.views)}. Stretch is ${compactViews(site.goal.stretch.views)}.`;
 }
 
-function markerLabel(step) {
-  return `${compactViews(step.views)} (${signedMoney(step.bonus)})`;
-}
-
-function cheerFor(total) {
-  const sites = simulatorSites();
-  if (total <= 0) return "Still climbing toward the first bonus.";
-  const stretchCount = sites.filter((site) => simulatorViews(site) >= site.goal.stretch.views).length;
-  if (stretchCount === sites.length) return "Every goal is past stretch.";
-  if (stretchCount > 0) return `${stretchCount} of ${sites.length} past stretch.`;
-  return "Tier 1 is on the board.";
+function markerLabel(step, name) {
+  return `${compactViews(step.views)} ${name}`;
 }
 
 function categoryStillExists(category, data) {
@@ -1548,21 +1315,6 @@ function compactViews(views) {
     return `${text}k`;
   }
   return formatInt(views);
-}
-
-function signedMoney(amount) {
-  const money = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(Math.abs(Math.round(Number(amount) || 0)));
-  return `+${money}`;
-}
-
-function shortName(site) {
-  if (site.key === "nashville") return "Nashville";
-  if (site.key === "realtn") return "Real TN";
-  return site.name;
 }
 
 function siteName(key) {
