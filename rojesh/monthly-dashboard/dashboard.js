@@ -435,12 +435,11 @@ function layoutMeterFlag(meter) {
   if (!width) return;
   const targetX = (Number(meter.dataset.targetPct) / 100) * width;
   const stretchX = (Number(meter.dataset.stretchPct) / 100) * width;
-  const midX = (targetX + stretchX) / 2;
-  placeFlag(target, targetX, width, "before", midX, stretchX);
-  placeFlag(stretch, stretchX, width, "after", midX, targetX);
+  placeFlag(target, targetX, width, "before");
+  placeFlag(stretch, stretchX, width, "after");
 }
 
-function placeFlag(flag, tickX, width, side, midX, otherTickX) {
+function placeFlag(flag, tickX, width, side) {
   const flagW = flag.offsetWidth;
   const gap = 1;
   const maxLeft = Math.max(0, width - flagW);
@@ -448,16 +447,7 @@ function placeFlag(flag, tickX, width, side, midX, otherTickX) {
   if (side === "before" && left < 0) left = Math.min(tickX + gap, maxLeft);
   if (side === "after" && left > maxLeft) left = Math.max(0, tickX - flagW - gap);
   left = Math.min(maxLeft, Math.max(0, left));
-  if (side === "before") {
-    const maxRight = Math.max(flagW, Math.min(midX, otherTickX - 6));
-    if (left + flagW > maxRight) left = Math.max(0, maxRight - flagW);
-  } else {
-    const minLeft = Math.min(maxLeft, Math.max(midX, otherTickX + 6));
-    if (left < minLeft) left = minLeft;
-  }
-  left = Math.min(maxLeft, Math.max(0, left));
   flag.style.left = `${left}px`;
-  flag.style.setProperty("--stem-x", `${tickX - left}px`);
 }
 
 function legend(goal, data, pacePct) {

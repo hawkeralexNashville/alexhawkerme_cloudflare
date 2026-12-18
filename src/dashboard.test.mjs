@@ -617,9 +617,12 @@ describe("dashboard page", () => {
     assert.match(css, /--stretch:\s*#be185d/);
     assert.match(css, /\.flag\.target/);
     assert.match(css, /\.flag\.stretch/);
+    assert.doesNotMatch(css, /\.flag::after/);
+    assert.doesNotMatch(css, /--stem-x/);
     assert.match(css, /\.legend \.pace-key i \{[^}]*border-left:\s*2px dashed var\(--pace\)/s);
     assert.match(script, /layoutMeterFlags/);
     assert.match(script, /placeFlag/);
+    assert.doesNotMatch(script, /--stem-x/);
   });
 });
 
