@@ -37,6 +37,8 @@ function boot() {
   renderSkeleton();
   load();
   setInterval(refreshStamp, 30_000);
+  window.addEventListener("resize", layoutMeterFlags);
+  if (document.fonts?.ready) document.fonts.ready.then(layoutMeterFlags);
 }
 
 async function load() {
@@ -182,7 +184,10 @@ function renderDashboard() {
   const month = app.querySelector("#month");
   const selected = data?.month || state.facebook?.data?.month || state.month;
   if (month && selected) month.value = selected;
-  requestAnimationFrame(paintBars);
+  requestAnimationFrame(() => {
+    paintBars();
+    layoutMeterFlags();
+  });
 }
 
 function paintBars() {
@@ -361,13 +366,17 @@ function goalCard(site, data) {
       title: `Today is ${Math.round(data.monthProgress * 100)}% through ${data.label}`,
     }));
   }
-  const meterScale = el("div", { class: "meter-scale" }, [
+  const meterScale = el("div", {
+    class: "meter-scale",
+    "data-target-pct": String(tierPct),
+    "data-stretch-pct": String(stretchPct),
+  }, [
     el("div", { class: "flag-row above" }, [
-      markerFlag("target", tierPct, `Target ${compactViews(goal.tier1.views)}`),
+      markerFlag("target", `Target ${compactViews(goal.tier1.views)}`),
     ]),
     track,
     el("div", { class: "flag-row below" }, [
-      markerFlag("stretch", stretchPct, `Stretch ${compactViews(goal.stretch.views)}`),
+      markerFlag("stretch", `Stretch ${compactViews(goal.stretch.views)}`),
     ]),
   ]);
 
@@ -404,13 +413,51 @@ function goalCard(site, data) {
   return card;
 }
 
-function markerFlag(kind, pct, text) {
-  const align = pct < 14 ? "start" : pct > 86 ? "end" : "";
+function markerFlag(kind, text) {
   return el("span", {
-    class: `flag ${kind} ${align}`.trim(),
-    style: `left:${pct}%`,
+    class: `flag ${kind}`,
     text,
   });
+}
+
+function layoutMeterFlags() {
+  for (const meter of app.querySelectorAll(".meter-scale")) {
+    layoutMeterFlag(meter);
+  }
+}
+
+function layoutMeterFlag(meter) {
+  const track = meter.querySelector(".track");
+  const target = meter.querySelector(".flag.target");
+  const stretch = meter.querySelector(".flag.stretch");
+  if (!track || !target || !stretch) return;
+  const width = track.clientWidth;
+  if (!width) return;
+  const targetX = (Number(meter.dataset.targetPct) / 100) * width;
+  const stretchX = (Number(meter.dataset.stretchPct) / 100) * width;
+  const midX = (targetX + stretchX) / 2;
+  placeFlag(target, targetX, width, "before", midX, stretchX);
+  placeFlag(stretch, stretchX, width, "after", midX, targetX);
+}
+
+function placeFlag(flag, tickX, width, side, midX, otherTickX) {
+  const flagW = flag.offsetWidth;
+  const gap = 1;
+  const maxLeft = Math.max(0, width - flagW);
+  let left = side === "before" ? tickX - flagW - gap : tickX + gap;
+  if (side === "before" && left < 0) left = Math.min(tickX + gap, maxLeft);
+  if (side === "after" && left > maxLeft) left = Math.max(0, tickX - flagW - gap);
+  left = Math.min(maxLeft, Math.max(0, left));
+  if (side === "before") {
+    const maxRight = Math.max(flagW, Math.min(midX, otherTickX - 6));
+    if (left + flagW > maxRight) left = Math.max(0, maxRight - flagW);
+  } else {
+    const minLeft = Math.min(maxLeft, Math.max(midX, otherTickX + 6));
+    if (left < minLeft) left = minLeft;
+  }
+  left = Math.min(maxLeft, Math.max(0, left));
+  flag.style.left = `${left}px`;
+  flag.style.setProperty("--stem-x", `${tickX - left}px`);
 }
 
 function legend(goal, data, pacePct) {
@@ -1151,8 +1198,9 @@ function signedCount(value) {
 
 function scaleMax(site) {
   const basis = Math.max(site.stats.pageviews, site.projectedPageviews, site.goal.stretch.views);
-  if (basis <= site.goal.stretch.views) return site.goal.stretch.views * 1.12;
-  return basis * 1.08;
+  const labeled = site.goal.stretch.views / 0.7;
+  if (basis <= site.goal.stretch.views) return labeled;
+  return Math.max(basis * 1.08, labeled);
 }
 
 function paceStatus(site, data) {

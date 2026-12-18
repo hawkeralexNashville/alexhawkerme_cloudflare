@@ -17,6 +17,13 @@
   --gold: #e2a312;
   --gold-deep: #8a5b00;
   --gold-soft: #fff6df;
+  --target: #6d28d9;
+  --target-deep: #5b21b6;
+  --target-soft: #f3e8ff;
+  --stretch: #be185d;
+  --stretch-deep: #9d174d;
+  --stretch-soft: #fdf2f8;
+  --pace: #5c657c;
   --good: #0f7a42;
   --good-soft: #e7f8ee;
   --warn: #9a3412;
@@ -492,14 +499,14 @@ select,
 
 .meter-scale {
   position: relative;
-  padding: 1.85rem 0 1.85rem;
+  padding: 2.15rem 0 2.15rem;
 }
 
 .flag-row {
   position: absolute;
   left: 0;
   right: 0;
-  height: 1.55rem;
+  height: 1.7rem;
 }
 
 .flag-row.above { top: 0; }
@@ -507,10 +514,9 @@ select,
 
 .flag {
   position: absolute;
-  top: 0.12rem;
+  top: 0.08rem;
   display: inline-flex;
   align-items: center;
-  max-width: 46%;
   padding: 0.12rem 0.48rem;
   border-radius: 999px;
   font-size: 0.72rem;
@@ -518,22 +524,42 @@ select,
   letter-spacing: 0.01em;
   line-height: 1.25;
   white-space: nowrap;
-  transform: translateX(-50%);
 }
 
-.flag.start { transform: translateX(0); }
-.flag.end { transform: translateX(-100%); }
+.flag::after {
+  content: "";
+  position: absolute;
+  left: var(--stem-x, 50%);
+  width: 2px;
+  transform: translateX(-50%);
+  background: currentColor;
+}
+
+.flag-row.above .flag::after {
+  top: calc(100% - 1px);
+  height: 0.62rem;
+}
+
+.flag-row.below .flag {
+  top: auto;
+  bottom: 0.08rem;
+}
+
+.flag-row.below .flag::after {
+  bottom: calc(100% - 1px);
+  height: 0.62rem;
+}
 
 .flag.target {
-  background: #fff4e5;
-  color: #9a3412;
-  border: 1.5px solid #ea580c;
+  background: var(--target-soft);
+  color: var(--target-deep);
+  border: 1.5px solid var(--target);
 }
 
 .flag.stretch {
-  background: #e8f8ef;
-  color: #065f46;
-  border: 1.5px dashed #059669;
+  background: var(--stretch-soft);
+  color: var(--stretch-deep);
+  border: 1.5px solid var(--stretch);
 }
 
 .track {
@@ -566,16 +592,12 @@ select,
   border-radius: 99px;
 }
 
-.tick.target { background: #ea580c; }
-.tick.stretch {
-  width: 0;
-  border-left: 3px dashed #059669;
-  background: transparent;
-}
+.tick.target { background: var(--target); }
+.tick.stretch { background: var(--stretch); }
 
 .pace {
   width: 0;
-  border-left: 2px dashed #5c657c;
+  border-left: 2px dashed var(--pace);
   background: transparent;
 }
 
@@ -605,20 +627,27 @@ select,
   width: 0.22rem;
   height: 0.85rem;
   border-radius: 99px;
-  background: #ea580c;
+  background: var(--target);
   vertical-align: -0.12rem;
 }
 
 .legend .stretch-key i {
-  width: 0;
+  width: 0.22rem;
   height: 0.85rem;
-  border-radius: 0;
-  border-left: 3px dashed #059669;
-  background: transparent;
+  border-radius: 99px;
+  background: var(--stretch);
   vertical-align: -0.12rem;
 }
 
-.legend .pace-key i { background: transparent; box-shadow: inset 0 0 0 2px #5c657c; }
+.legend .pace-key i {
+  width: 0;
+  height: 0.85rem;
+  border-radius: 0;
+  border-left: 2px dashed var(--pace);
+  background: transparent;
+  box-shadow: none;
+  vertical-align: -0.12rem;
+}
 
 .need {
   margin: 0.75rem 0 0;
@@ -1039,7 +1068,8 @@ code {
   .stat-grid,
   .goal .stat-grid,
   .goal.facebook .stat-grid { grid-template-columns: 1fr 1fr; }
-  .flag { font-size: 0.68rem; padding: 0.1rem 0.4rem; }
+  .flag { font-size: 0.64rem; padding: 0.08rem 0.34rem; }
+  .meter-scale { padding: 1.9rem 0 1.9rem; }
   .post { grid-template-columns: auto 1fr; }
   .post-stats { grid-column: 2; justify-items: start; }
   .cat { grid-template-columns: 1fr; }
