@@ -126,7 +126,6 @@ function renderSkeleton() {
       el("div", { class: "skeleton" }),
       el("div", { class: "skeleton" }),
       el("div", { class: "skeleton" }),
-      el("div", { class: "skeleton" }),
     ]),
     el("div", { class: "goals" }, [
       el("div", { class: "skeleton" }),
@@ -279,59 +278,43 @@ function renderWarnings(data) {
 function renderSummary() {
   const blogs = state.umami?.status === "ready" ? state.data : null;
   const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
-  const blogViews = blogs ? blogs.summary.pageviews : null;
-  const fbViews = facebook ? facebook.summary.views : null;
-  const blogVisitors = blogs ? blogs.summary.visitors : null;
-  const fbViewers = facebook ? facebook.summary.viewers : null;
-  const blogProjected = blogs ? blogs.summary.projectedPageviews : null;
-  const fbProjected = facebook ? facebook.summary.projectedViews : null;
-  const open = Boolean(
-    blogs?.isCurrent
-    || (facebook && facebook.summary.daysCovered < facebook.summary.daysInMonth),
-  );
-  const pace = sumPresent(open ? [blogProjected, fbProjected] : [blogViews, fbViews]);
-  const blogNote = blogs
-    ? `${formatInt(blogVisitors)} unique visitors · ${blogs.label}`
-    : state.umami?.status === "missing-key"
-      ? "Umami key needed for both blogs"
-      : state.umami?.status === "error"
-        ? "Umami didn’t return blog stats"
-        : "Blog stats aren’t available yet";
-  const fbNote = facebook
-    ? `${facebook.dateRange.label} · ${formatInt(facebook.summary.postCount)} posts`
-    : "No Facebook upload yet for this month";
+  const nashville = blogs?.sites?.find((site) => site.key === "nashville") || null;
+  const realtn = blogs?.sites?.find((site) => site.key === "realtn") || null;
   return el("section", { class: "summary", "aria-label": "Month summary" }, [
-    tile("Combined blog pageviews", displayCount(blogViews), blogNote),
-    tile("Real Tennessee Facebook views", displayCount(fbViews), fbNote, "facebook"),
-    tile("Total visitors / viewers", displayCount(sumPresent([blogVisitors, fbViewers])), visitorsNote(blogVisitors, fbViewers)),
-    tile("Month-end pace", displayCount(pace), paceSummaryNote(open, blogs, facebook)),
+    blogKpi("Nashville To Do blog views", nashville, blogs, "nashville"),
+    blogKpi("Real Tennessee blog views", realtn, blogs, "realtn"),
+    facebookKpi(facebook),
   ]);
+}
+
+function blogKpi(label, site, data, extraClass) {
+  const views = site?.available ? site.stats.pageviews : null;
+  return tile(label, displayCount(views), blogKpiNote(site, data), extraClass);
+}
+
+function blogKpiNote(site, data) {
+  if (!site) {
+    if (state.umami?.status === "missing-key") return "Umami key needed for live blog stats";
+    if (state.umami?.status === "error") return "Umami didn’t return blog stats";
+    return "Blog stats aren’t available yet";
+  }
+  if (!site.available) return "This blog didn’t return stats for this month";
+  const target = compactViews(site.goal.tier1.views);
+  const pct = Math.round((site.stats.pageviews / Math.max(site.goal.tier1.views, 1)) * 100);
+  const status = paceStatus(site, data);
+  return `Target ${target} · ${pct}% of target · ${status.label}`;
+}
+
+function facebookKpi(facebook) {
+  const views = facebook ? facebook.summary.views : null;
+  const note = facebook
+    ? `Target 15M · last updated ${manualStamp(facebook.updatedAt)}`
+    : "No Facebook upload yet for this month";
+  return tile("Real Tennessee Facebook views", displayCount(views), note, "facebook");
 }
 
 function displayCount(value) {
   return value == null ? "—" : formatInt(value);
-}
-
-function sumPresent(values) {
-  const present = values.filter((value) => value != null && Number.isFinite(Number(value)));
-  if (!present.length) return null;
-  return present.reduce((total, value) => total + Number(value), 0);
-}
-
-function visitorsNote(blogVisitors, fbViewers) {
-  if (blogVisitors != null && fbViewers != null) return "Blog visitors and Facebook viewers, counted on their own";
-  if (blogVisitors != null) return "Unique visitors across both blogs";
-  if (fbViewers != null) return "Facebook viewers, added up from each post";
-  return "Visitors and viewers show up once stats load";
-}
-
-function paceSummaryNote(open, blogs, facebook) {
-  const parts = [];
-  if (blogs) parts.push("blogs");
-  if (facebook) parts.push("Facebook");
-  const who = parts.length ? parts.join(" and ") : "available stats";
-  if (!open) return `Closed month · final ${who} total`;
-  return `Projected ${who} total if this pace holds`;
 }
 
 function tile(label, value, note, extraClass = "") {
@@ -368,7 +351,7 @@ function goalCard(site, data) {
 
   const track = el("div", { class: "track" }, [
     el("div", { class: "fill", "data-width": `${fillPct}%`, style: `--gold-at:${goldAt}` }),
-    el("span", { class: "tick", style: `left:${tierPct}%`, title: markerLabel(goal.tier1, "Target") }),
+    el("span", { class: "tick target", style: `left:${tierPct}%`, title: markerLabel(goal.tier1, "Target") }),
     el("span", { class: "tick stretch", style: `left:${stretchPct}%`, title: markerLabel(goal.stretch, "Stretch") }),
   ]);
   if (pacePct != null) {
@@ -378,6 +361,15 @@ function goalCard(site, data) {
       title: `Today is ${Math.round(data.monthProgress * 100)}% through ${data.label}`,
     }));
   }
+  const meterScale = el("div", { class: "meter-scale" }, [
+    el("div", { class: "flag-row above" }, [
+      markerFlag("target", tierPct, `Target ${compactViews(goal.tier1.views)}`),
+    ]),
+    track,
+    el("div", { class: "flag-row below" }, [
+      markerFlag("stretch", stretchPct, `Stretch ${compactViews(goal.stretch.views)}`),
+    ]),
+  ]);
 
   const card = el("article", {
     class: `goal ${SITE_CLASS[site.key] || ""} ${status.tone === "hot" ? "stretch-hit" : ""}`.trim(),
@@ -398,11 +390,12 @@ function goalCard(site, data) {
     ]),
     el("div", { class: "stat-grid" }, goalStats(site)),
     el("div", { class: "meter", role: "img", "aria-label": meterLabel(site, data, status) }, [
-      track,
+      meterScale,
       legend(goal, data, pacePct),
     ]),
     el("p", { class: "need", text: needLine(site) }),
     el("p", { class: "fine", text: paceLine(site, data) }),
+    site.lastUpdated ? el("p", { class: "fine", text: `Last updated ${site.lastUpdated}` }) : null,
     chartCard(site, data),
   ]);
   if (!site.available) {
@@ -411,9 +404,19 @@ function goalCard(site, data) {
   return card;
 }
 
+function markerFlag(kind, pct, text) {
+  const align = pct < 14 ? "start" : pct > 86 ? "end" : "";
+  return el("span", {
+    class: `flag ${kind} ${align}`.trim(),
+    style: `left:${pct}%`,
+    text,
+  });
+}
+
 function legend(goal, data, pacePct) {
   const items = [
-    el("span", {}, [el("i"), markerLabel(goal.tier1, "Target")]),
+    el("span", { class: "progress-key" }, [el("i"), "Current progress"]),
+    el("span", { class: "target-key" }, [el("i"), markerLabel(goal.tier1, "Target")]),
     el("span", { class: "stretch-key" }, [el("i"), markerLabel(goal.stretch, "Stretch")]),
   ];
   if (pacePct != null) {
@@ -566,16 +569,13 @@ function goalStats(site) {
       ? stat("Of target", `${Math.round(progress.targetPct * 100)}%`)
       : stat("Of stretch", `${Math.round(progress.stretchPct * 100)}%`),
   ];
-  if (site.postsPublished == null) {
-    stats.push(stat("Unique visitors", formatInt(site.stats.visitors)));
-  } else {
-    stats.push(stat("Unique viewers", formatInt(site.stats.visitors), "Added up from each post. Someone who saw two posts is counted twice."));
+  if (site.postsPublished != null) {
     stats.push(stat("Posts published", formatInt(site.postsPublished)));
+    stats.push(stat("Daily avg views", formatInt(site.dailyAverage)));
+  } else {
+    stats.push(stat("Daily avg pageviews", formatInt(site.dailyAverage)));
   }
-  stats.push(
-    stat("Daily average", formatInt(site.dailyAverage)),
-    stat("Projected total", formatInt(site.projectedPageviews)),
-  );
+  stats.push(stat("Projected total", formatInt(site.projectedPageviews)));
   return stats;
 }
 
@@ -599,7 +599,7 @@ function categoryBody(data) {
   const sites = visibleSites(data);
   const groups = sites.map((site) => {
     const colors = site.key === "realtn" ? TN_BARS : NASH_BARS;
-    const categories = site.categories || [];
+    const categories = visibleCategories(site.categories);
     const max = Math.max(1, ...categories.map((category) => category.pageviews));
     const rows = categories.length
       ? categories.map((category, index) => categoryButton(site, category, colors[index % colors.length], max))
@@ -858,7 +858,8 @@ function renderFacebookInsights(fb) {
 
 function facebookInsightsBody(fb) {
   const typeMax = Math.max(1, ...fb.postTypes.map((type) => type.views));
-  const topicMax = Math.max(1, ...fb.topics.map((topic) => topic.views));
+  const topics = visibleCategories(fb.topics);
+  const topicMax = Math.max(1, ...topics.map((topic) => topic.views));
   return el("div", { class: "cat-groups", id: "fb-insights-body" }, [
     el("div", { class: "cat-group" }, [
       el("h3", { text: "Post types" }),
@@ -869,10 +870,12 @@ function facebookInsightsBody(fb) {
     ]),
     el("div", { class: "cat-group" }, [
       el("h3", { text: "Top topics" }),
-      ...fb.topics.map((topic, index) => facebookBar(topic, topicMax, FB_BARS[(index + 3) % FB_BARS.length], state.fbTopic === topic.slug, () => {
-        state.fbTopic = state.fbTopic === topic.slug ? null : topic.slug;
-        refreshFacebook();
-      })),
+      ...(topics.length
+        ? topics.map((topic, index) => facebookBar(topic, topicMax, FB_BARS[(index + 3) % FB_BARS.length], state.fbTopic === topic.slug, () => {
+          state.fbTopic = state.fbTopic === topic.slug ? null : topic.slug;
+          refreshFacebook();
+        }))
+        : [el("p", { class: "empty", text: "No matched topics in this snapshot yet." })]),
     ]),
   ]);
 }
@@ -1061,6 +1064,7 @@ function facebookSite(fb) {
     dailyAverage: fb.summary.dailyAverage,
     projectedPageviews: projected,
     postsPublished: fb.summary.postCount,
+    lastUpdated: manualStamp(fb.updatedAt),
     daily: facebookDays(fb),
     paceData: {
       label: longMonth(fb.month),
@@ -1202,8 +1206,18 @@ function markerLabel(step, name) {
   return `${compactViews(step.views)} ${name}`;
 }
 
+function isUncategorized(category) {
+  const name = String(category?.name || "").trim().toLowerCase();
+  const slug = String(category?.slug || "").trim().toLowerCase();
+  return name === "uncategorized" || slug === "uncategorized";
+}
+
+function visibleCategories(categories) {
+  return (Array.isArray(categories) ? categories : []).filter((category) => !isUncategorized(category));
+}
+
 function categoryStillExists(category, data) {
-  return data.sites.some((site) => site.key === category.site && site.categories.some((item) => item.slug === category.slug));
+  return data.sites.some((site) => site.key === category.site && visibleCategories(site.categories).some((item) => item.slug === category.slug));
 }
 
 function stat(label, value, title) {

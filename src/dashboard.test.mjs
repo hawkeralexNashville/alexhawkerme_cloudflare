@@ -18,6 +18,7 @@ import {
   describeBonus,
   handleDashboardRequest,
   isLikelyPostPath,
+  isUncategorizedCategory,
   monthRange,
   parseMonthParam,
   plainText,
@@ -287,6 +288,56 @@ describe("post and category rollup", () => {
     assert.equal(report.bonus.earned, 0);
   });
 
+  it("drops Uncategorized from the category rollup, regardless of case", () => {
+    assert.equal(isUncategorizedCategory({ name: "Uncategorized", slug: "uncategorized" }), true);
+    assert.equal(isUncategorizedCategory({ name: "UNCATEGORIZED", slug: "news" }), true);
+    assert.equal(isUncategorizedCategory({ name: "News", slug: "Uncategorized" }), true);
+    assert.equal(isUncategorizedCategory({ name: "Food & Drink", slug: "food-and-drink" }), false);
+
+    const report = buildSiteReport({
+      site: NASH,
+      stats: { pageviews: 10_000, visitors: 4_000, visits: 5_000, bounces: 1_000, totaltime: 20 },
+      series: { pageviews: [], sessions: [] },
+      metrics: [
+        { x: "/best-hot-chicken/", y: 4000 },
+        { x: "/second-post/", y: 2500 },
+        { x: "/third-post/", y: 1800 },
+      ],
+      wpPosts: [
+        {
+          id: 1,
+          slug: "best-hot-chicken",
+          link: "https://nashvilletodo.com/best-hot-chicken/",
+          title: { rendered: "Best Hot Chicken" },
+          categories: [1, 4],
+        },
+        {
+          id: 2,
+          slug: "second-post",
+          link: "https://nashvilletodo.com/second-post/",
+          title: { rendered: "Second Post" },
+          categories: [1],
+        },
+        {
+          id: 3,
+          slug: "third-post",
+          link: "https://nashvilletodo.com/third-post/",
+          title: { rendered: "Third Post" },
+          categories: [9],
+        },
+      ],
+      wpCategories: [
+        { id: 1, name: "Uncategorized", slug: "uncategorized", count: 20 },
+        { id: 4, name: "Food &amp; Drink", slug: "food-and-drink", count: 12 },
+        { id: 9, name: "Music", slug: "music", count: 3 },
+      ],
+      range: monthRange("2026-12", NOW),
+    });
+
+    assert.deepEqual(report.categories.map((category) => category.name), ["Food & Drink", "Music"]);
+    assert.equal(report.categories.some((category) => /uncategorized/i.test(category.name) || /uncategorized/i.test(category.slug)), false);
+  });
+
   it("keeps only the top 20 paths", () => {
     const metrics = Array.from({ length: 25 }, (_, index) => ({
       x: `/post-${String(index).padStart(2, "0")}/`,
@@ -529,10 +580,21 @@ describe("dashboard page", () => {
     assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.js/);
     assert.match(hub, /href="\/rojesh\/monthly-dashboard\/">Pages Dashboard/);
     assert.match(script, /Pages Dashboard/);
-    assert.match(script, /Combined blog pageviews/);
+    assert.match(script, /Nashville To Do blog views/);
+    assert.match(script, /Real Tennessee blog views/);
     assert.match(script, /Real Tennessee Facebook views/);
-    assert.match(script, /Total visitors \/ viewers/);
-    assert.match(script, /Month-end pace/);
+    assert.doesNotMatch(script, /Combined blog pageviews/);
+    assert.doesNotMatch(script, /Total visitors \/ viewers/);
+    assert.doesNotMatch(script, /Month-end pace/);
+    assert.doesNotMatch(script, /Unique visitors/);
+    assert.doesNotMatch(script, /Unique viewers/);
+    assert.match(script, /Daily avg pageviews/);
+    assert.match(script, /Daily avg views/);
+    assert.match(script, /Target \$\{compactViews/);
+    assert.match(script, /Stretch \$\{compactViews/);
+    assert.match(script, /Current progress/);
+    assert.match(script, /isUncategorized/);
+    assert.match(script, /visibleCategories/);
     assert.match(script, /views to Target/);
     assert.match(script, /views to Stretch/);
     assert.match(script, /Both sites/);
@@ -549,6 +611,12 @@ describe("dashboard page", () => {
     assert.doesNotMatch(script, /bonus|payout|signedMoney|restriction-free|sandbox/i);
     assert.doesNotMatch(css, /font-weight:\s*(?:7|8|9)\d\d/);
     assert.match(css, /font-variant-numeric:\s*tabular-nums/);
+    assert.match(css, /\.tick\.target/);
+    assert.match(css, /\.tick\.stretch/);
+    assert.match(css, /#ea580c/);
+    assert.match(css, /#059669/);
+    assert.match(css, /\.flag\.target/);
+    assert.match(css, /\.flag\.stretch/);
   });
 });
 
@@ -715,11 +783,58 @@ describe("public card and hub", () => {
     assert.match(hub, /action="\/rojesh\/logout"/);
     assert.match(hub, />\s*Sign out\s*</);
     assert.match(goals, /href="\/rojesh\/"/);
-    assert.match(goals, /Back to hub/);
-    assert.match(goals, /Q1 goals will be added here/);
-    assert.match(goals, /\/css\/site\.css/);
+    assert.match(goals, /Back to Hub/);
+    assert.doesNotMatch(goals, /Q1 goals will be added here/);
+    assert.doesNotMatch(goals, /\/css\/site\.css/);
     assert.doesNotMatch(contract, /site\.css/);
     assert.doesNotMatch(dashboardPage, /site\.css/);
+  });
+});
+
+describe("Q1 2027 goals page", () => {
+  const html = readFileSync(new URL("../rojesh/q1-goals/index.html", import.meta.url), "utf8");
+
+  it("records the locked Q1 goals in a printable document", () => {
+    assert.match(html, /Q1 2027 Monthly Goals/);
+    assert.match(html, /<title>Q1 2027 Monthly Goals — Hawker Works LLC and Rojesh Bhattaari<\/title>/);
+    assert.match(html, /<dt>Document<\/dt>\s*<dd>Q1 2027 Monthly Goals<\/dd>/);
+    assert.match(html, /Hawker Works LLC \(Alex Hawker, Chief Editor\) &amp; Rojesh Bhattaari/);
+    assert.match(html, /Q1 2027 \(January, February, March 2027\)/);
+    assert.match(html, /<dt>Last updated<\/dt>\s*<dd>December 18, 2026<\/dd>/);
+    assert.match(html, /Targets locked for Q1; reviewed together at the end of March 2027/);
+    assert.match(html, /150,000 pageviews/);
+    assert.match(html, /\+\$65/);
+    assert.match(html, /165,000 pageviews/);
+    assert.match(html, /\+\$140/);
+    assert.match(html, /\+\$5, uncapped/);
+    assert.match(html, /187k Oct, 168k Nov, ~137k Dec pace/);
+    assert.match(html, /40,000 pageviews/);
+    assert.match(html, /\+\$10/);
+    assert.match(html, /45,000 pageviews/);
+    assert.match(html, /\+\$20/);
+    assert.match(html, /\+\$2, uncapped/);
+    assert.match(html, /25k Oct, 46k Nov, ~34k Dec pace/);
+    assert.match(html, /Mediavine’s main program/);
+    assert.match(html, /15,000,000 views/);
+    assert.match(html, /\+\$50/);
+    assert.match(html, /16,000,000 views/);
+    assert.match(html, /\+\$100/);
+    assert.match(html, /January 2027/);
+    assert.match(html, /February 2027/);
+    assert.match(html, /March 2027/);
+    assert.match(html, /Result \/ Bonus/);
+    assert.match(html, /\$650/);
+    assert.match(html, /35 pieces of original, quality content/);
+    assert.match(html, /restriction-free and monetized/);
+    assert.match(html, /href="\/rojesh\/monthly-dashboard\/"/);
+    assert.match(html, /href="\/rojesh\/contract\/"/);
+    assert.match(html, /Back to Hub/);
+    assert.match(html, /Print \/ Save as PDF/);
+    assert.match(html, /action="\/rojesh\/logout"/);
+    assert.match(html, /window\.print\(\)/);
+    assert.match(html, /@media print/);
+    assert.match(html, /\.toolbar\s*\{[^}]*display:\s*none !important;/);
+    assert.equal(/signature/i.test(html), false);
   });
 });
 
