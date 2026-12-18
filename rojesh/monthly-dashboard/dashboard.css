@@ -11,6 +11,9 @@
   --tn: #0c9a86;
   --tn-deep: #087568;
   --tn-soft: #e7f8f5;
+  --fb: #3556e8;
+  --fb-deep: #2436c7;
+  --fb-soft: #eef1ff;
   --gold: #e2a312;
   --gold-deep: #8a5b00;
   --gold-soft: #fff6df;
@@ -166,9 +169,9 @@ a {
 
 .summary {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr 1.15fr;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 0.9rem;
-  margin-top: 1.35rem;
+  margin-top: 0.9rem;
 }
 
 .tile,
@@ -217,6 +220,53 @@ a {
 
 .tile.money .tile-value {
   color: var(--gold-deep);
+}
+
+.tile.facebook .tile-value {
+  color: var(--fb-deep);
+}
+
+.fb-banner {
+  display: flex;
+  align-items: center;
+  margin-top: 1.2rem;
+  padding: 0.9rem 1.05rem;
+  border-radius: 16px;
+  background: linear-gradient(100deg, #2f49d8, #6366f1 70%, #0ea5e9);
+  color: white;
+  box-shadow: 0 12px 30px rgba(53, 86, 232, 0.22);
+}
+
+.fb-banner strong {
+  font-size: 1.02rem;
+  font-weight: 780;
+  letter-spacing: -0.02em;
+}
+
+.fb-banner.missing {
+  background: var(--fb-soft);
+  color: var(--fb-deep);
+  box-shadow: none;
+  border: 1px solid #d9e0ff;
+}
+
+.switchbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  align-items: flex-end;
+  margin-top: 0.85rem;
+}
+
+.view-tabs {
+  flex: 1 1 20rem;
+}
+
+.month-controls {
+  flex: 1 1 16rem;
+  max-width: 22rem;
+  margin-left: auto;
 }
 
 .controls {
@@ -293,6 +343,7 @@ select,
 
 .goal.nashville { --site: var(--nash); --site-soft: var(--nash-soft); --site-deep: var(--nash-deep); }
 .goal.realtn { --site: var(--tn); --site-soft: var(--tn-soft); --site-deep: var(--tn-deep); }
+.goal.facebook { --site: var(--fb); --site-soft: var(--fb-soft); --site-deep: var(--fb-deep); grid-column: 1 / -1; }
 
 .goal.stretch-hit {
   box-shadow: 0 16px 42px rgba(226, 163, 18, 0.16);
@@ -302,10 +353,15 @@ select,
 .panel-head,
 .sim-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 0.8rem;
   align-items: flex-start;
   min-width: 0;
+}
+
+.panel-head > div:first-child {
+  flex: 1 1 16rem;
 }
 
 .panel-head > *,
@@ -548,6 +604,7 @@ select,
 
 .blog-sim.nashville { --site: var(--nash); --site-soft: var(--nash-soft); --site-deep: var(--nash-deep); }
 .blog-sim.realtn { --site: var(--tn); --site-soft: var(--tn-soft); --site-deep: var(--tn-deep); }
+.blog-sim.facebook { --site: var(--fb); --site-soft: var(--fb-soft); --site-deep: var(--fb-deep); }
 
 .blog-sim h3 {
   margin: 0 0 0.65rem;
@@ -638,7 +695,7 @@ select,
   padding: 1rem;
   border-radius: 18px;
   background:
-    linear-gradient(90deg, var(--nash), var(--tn)) top / 100% 6px no-repeat,
+    linear-gradient(90deg, var(--nash), var(--tn) 55%, var(--fb)) top / 100% 6px no-repeat,
     #1c2340;
   color: white;
 }
@@ -871,6 +928,30 @@ select,
 
 .site-tag.nashville { background: var(--nash-soft); color: var(--nash-deep); }
 .site-tag.realtn { background: var(--tn-soft); color: var(--tn-deep); }
+.tag.facebook,
+.site-tag.facebook { background: var(--fb-soft); color: var(--fb-deep); }
+
+.post-meta.engage {
+  white-space: normal;
+  margin: 0.35rem 0 0;
+}
+
+.qualify {
+  color: var(--fb-deep);
+  font-weight: 700;
+}
+
+.facebook-empty {
+  background:
+    linear-gradient(135deg, rgba(53, 86, 232, 0.1), rgba(14, 165, 233, 0.08)),
+    white;
+}
+
+.facebook-empty .eyebrow { color: var(--fb-deep); }
+
+.stat-grid.quad { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+.trouble.compact { margin-top: 0.9rem; }
 
 .post-stats {
   display: grid;
@@ -1005,7 +1086,8 @@ code {
   .wrap,
   .topbar-inner { width: min(1120px, calc(100% - 1.2rem)); }
 
-  .stat-grid { grid-template-columns: 1fr; }
+  .stat-grid,
+  .stat-grid.quad { grid-template-columns: 1fr 1fr; }
   .post { grid-template-columns: auto 1fr; }
   .post-stats { grid-column: 2; justify-items: start; }
   .cat { grid-template-columns: 1fr; }
@@ -1013,6 +1095,8 @@ code {
   .goal-head { flex-direction: column; align-items: stretch; }
   .panel-head { width: 100%; }
   .figure { font-size: 2.6rem; }
+  .month-controls { max-width: none; margin-left: 0; }
+  .fb-banner strong { font-size: 0.95rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
