@@ -308,7 +308,7 @@ function blogKpiNote(site, data) {
 function facebookKpi(facebook) {
   const views = facebook ? facebook.summary.views : null;
   const note = facebook
-    ? `Target 15M · last updated ${manualStamp(facebook.updatedAt)}`
+    ? `Target 15M · last updated ${shortDate(facebook.updatedAt)}`
     : "No Facebook upload yet for this month";
   return tile("Real Tennessee Facebook views", displayCount(views), note, "facebook");
 }
@@ -1131,6 +1131,15 @@ function shortStamp(iso) {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
+  }).format(new Date(iso));
+}
+
+function shortDate(iso) {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: TIMEZONE,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
   }).format(new Date(iso));
 }
 
