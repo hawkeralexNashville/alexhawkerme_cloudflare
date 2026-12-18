@@ -4,23 +4,859 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="description" content="Placeholder for Q1 goals.">
-  <meta name="theme-color" content="#f3eee4">
-  <title>Q1 goals</title>
-  <link rel="stylesheet" href="/css/site.css">
+  <meta name="description" content="Q1 2027 monthly goals between Hawker Works LLC and Rojesh Bhattaari for Nashville To Do, Real Tennessee, and Real Tennessee Facebook.">
+  <meta name="theme-color" content="#e8e8ea">
+  <title>Q1 2027 Monthly Goals — Hawker Works LLC and Rojesh Bhattaari</title>
+  <style>
+    :root {
+      --canvas: #e8e8ea;
+      --paper: #fff;
+      --ink: #222;
+      --muted: #5c5c5c;
+      --soft: #6b6b6b;
+      --line: #e4e4e4;
+      --rule: #dcdcdc;
+      --label: #5a5a5a;
+      --glance: #f6f6f7;
+      --glance-line: #e3e3e6;
+      --note: #faf7f2;
+      --note-line: #e6dfd4;
+      --note-mark: #8a6840;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 10px 28px rgba(0, 0, 0, 0.06);
+      --sans: Calibri, "Segoe UI", Inter, "Liberation Sans", sans-serif;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+    }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16.5px;
+      font-weight: 400;
+      line-height: 1.65;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: rgba(232, 232, 234, 0.94);
+      backdrop-filter: blur(10px);
+    }
+
+    .toolbar-inner,
+    .sheet {
+      width: min(820px, calc(100% - 1.5rem));
+      margin-inline: auto;
+    }
+
+    .toolbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      min-height: 3.25rem;
+      padding: 0.45rem 0;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .tool,
+    .signout button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 2.15rem;
+      padding: 0.28rem 0.75rem;
+      border: 1px solid #d4d4d4;
+      border-radius: 4px;
+      background: #fff;
+      color: #333;
+      font: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      line-height: 1.2;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .tool:hover,
+    .signout button:hover {
+      background: #fafafa;
+      border-color: #c4c4c4;
+    }
+
+    .tool:focus-visible,
+    .signout button:focus-visible {
+      outline: 2px solid #3d4f66;
+      outline-offset: 2px;
+    }
+
+    .signout {
+      margin: 0;
+    }
+
+    .canvas {
+      padding: 0 0 3rem;
+    }
+
+    .sheet {
+      margin-top: 0.35rem;
+      padding: 3.15rem 3.4rem 2.8rem;
+      background: var(--paper);
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      box-shadow: var(--shadow);
+    }
+
+    h1,
+    h2,
+    h3,
+    p,
+    dl,
+    ul,
+    ol {
+      margin-top: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      line-height: 1.25;
+    }
+
+    .subtitle {
+      margin: 0.35rem 0 0;
+      color: var(--muted);
+      font-size: 1rem;
+      font-weight: 400;
+    }
+
+    .intro {
+      margin: 0.9rem 0 0;
+    }
+
+    .meta {
+      display: grid;
+      gap: 0.4rem;
+      margin: 1.15rem 0 0;
+      padding-top: 0.95rem;
+      border-top: 1px solid var(--line);
+    }
+
+    .meta div,
+    .glance-row {
+      display: grid;
+      grid-template-columns: 9.25rem 1fr;
+      gap: 0.35rem 0.9rem;
+      align-items: baseline;
+    }
+
+    dt {
+      margin: 0;
+      color: var(--label);
+      font-weight: 500;
+    }
+
+    dd {
+      margin: 0;
+    }
+
+    .glance {
+      margin-top: 1.45rem;
+      padding: 0.95rem 1.1rem 1.05rem;
+      background: var(--glance);
+      border: 1px solid var(--glance-line);
+    }
+
+    .glance h2 {
+      margin: 0 0 0.7rem;
+      font-size: 1.02rem;
+    }
+
+    .glance dl {
+      display: grid;
+      gap: 0.75rem;
+      margin: 0;
+    }
+
+    .block {
+      margin-top: 1.65rem;
+      padding-top: 1.1rem;
+      border-top: 1px solid var(--line);
+    }
+
+    h2 {
+      margin: 0 0 0.65rem;
+      font-size: 1.06rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      line-height: 1.35;
+    }
+
+    h3 {
+      margin: 1.05rem 0 0.4rem;
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.4;
+    }
+
+    p {
+      margin: 0 0 0.75rem;
+    }
+
+    ul,
+    ol {
+      margin: 0.2rem 0 0.85rem;
+      padding-left: 1.25rem;
+    }
+
+    li {
+      margin: 0.32rem 0;
+      padding-left: 0.15rem;
+    }
+
+    li::marker {
+      color: var(--soft);
+    }
+
+    strong {
+      font-weight: 600;
+    }
+
+    .property {
+      margin-top: 0.8rem;
+      padding: 0.75rem 0.85rem 0.7rem;
+      border: 1px solid var(--line);
+    }
+
+    .property-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 1rem;
+    }
+
+    .property h3 {
+      margin: 0;
+    }
+
+    .metric {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 500;
+    }
+
+    .baseline {
+      margin: 0.22rem 0 0.6rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+    }
+
+    table.rates,
+    table.scorecard {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+      line-height: 1.45;
+    }
+
+    table.rates th,
+    table.rates td,
+    table.scorecard th,
+    table.scorecard td {
+      padding: 0.45rem 0.5rem;
+      text-align: left;
+      vertical-align: top;
+      border-bottom: 1px solid #ececec;
+      font-weight: 400;
+    }
+
+    table.rates thead th,
+    table.scorecard thead th {
+      background: #f6f6f6;
+      color: var(--label);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    table.rates tbody th,
+    table.scorecard tbody th {
+      font-weight: 600;
+    }
+
+    table.rates tbody th {
+      width: 7.6rem;
+    }
+
+    table.rates .amt,
+    table.rates thead .amt {
+      width: 8.2rem;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    table.rates tbody .amt {
+      font-weight: 600;
+    }
+
+    table.rates tr:last-child th,
+    table.rates tr:last-child td,
+    table.scorecard tr:last-child th,
+    table.scorecard tr:last-child td {
+      border-bottom: 0;
+    }
+
+    table.scorecard td.blank {
+      color: var(--soft);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .month {
+      margin-top: 1rem;
+    }
+
+    .month h3 {
+      margin-top: 0;
+    }
+
+    .note {
+      margin: 0.55rem 0 0;
+      color: #444;
+      font-size: 0.92rem;
+      line-height: 1.5;
+    }
+
+    .conditions {
+      margin-top: 1.65rem;
+      padding: 1rem 1.1rem 0.95rem;
+      background: var(--note);
+      border: 1px solid var(--note-line);
+      border-left: 3px solid var(--note-mark);
+    }
+
+    .conditions h2 {
+      margin-top: 0;
+    }
+
+    .conditions p:last-child,
+    .doc-end {
+      margin-bottom: 0;
+    }
+
+    .links {
+      margin: 0.85rem 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .links a {
+      color: inherit;
+    }
+
+    .doc-end {
+      margin-top: 1.7rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--line);
+      color: var(--soft);
+      font-size: 0.88rem;
+    }
+
+    @media (max-width: 640px) {
+      body {
+        font-size: 16px;
+      }
+
+      .sheet {
+        padding: 1.45rem 1.1rem 1.4rem;
+      }
+
+      h1 {
+        font-size: 1.45rem;
+      }
+
+      .meta div,
+      .glance-row,
+      .property-head {
+        grid-template-columns: 1fr;
+        display: grid;
+      }
+
+      .property-head {
+        gap: 0.1rem;
+      }
+
+      table.rates thead,
+      table.scorecard thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+      }
+
+      table.rates,
+      table.rates tbody,
+      table.rates tr,
+      table.rates th,
+      table.rates td,
+      table.scorecard,
+      table.scorecard tbody,
+      table.scorecard tr,
+      table.scorecard th,
+      table.scorecard td {
+        display: block;
+        width: auto;
+      }
+
+      table.rates tr,
+      table.scorecard tr {
+        padding: 0.45rem 0 0.5rem;
+        border-bottom: 1px solid #ececec;
+      }
+
+      table.rates tr:last-child,
+      table.scorecard tr:last-child {
+        border-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      table.rates th,
+      table.rates td,
+      table.scorecard th,
+      table.scorecard td {
+        padding: 0;
+        border: 0;
+      }
+
+      table.rates .amt,
+      table.rates tbody .amt {
+        width: auto;
+        text-align: left;
+        white-space: normal;
+        margin-top: 0.1rem;
+      }
+
+      table.rates td,
+      table.scorecard td {
+        color: var(--muted);
+      }
+
+      table.rates tbody .amt {
+        color: var(--ink);
+      }
+
+      table.scorecard td::before {
+        content: attr(data-label);
+        display: block;
+        color: var(--label);
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin-top: 0.28rem;
+      }
+    }
+
+    @page {
+      size: letter;
+      margin: 0.7in 0.72in 0.72in;
+    }
+
+    @media print {
+      .toolbar {
+        display: none !important;
+      }
+
+      body,
+      .canvas {
+        background: #fff !important;
+      }
+
+      .canvas {
+        padding: 0;
+      }
+
+      .sheet {
+        width: auto;
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      h1,
+      h2,
+      h3 {
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .glance,
+      .property,
+      .month,
+      .conditions,
+      table.rates,
+      table.scorecard,
+      .meta,
+      .doc-end {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      p,
+      li {
+        orphans: 3;
+        widows: 3;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .glance,
+      .conditions,
+      table.rates thead th,
+      table.scorecard thead th {
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+    }
+  </style>
 </head>
 <body>
-  <div class="stage">
-    <main class="card card-wide">
-      <p class="back"><a href="/rojesh/">Back to hub</a></p>
-      <h1>Q1 goals</h1>
-      <section class="slot" aria-label="Q1 goals placeholder">
-        <div>
-          <p class="slot-label">Placeholder</p>
-          <p>Q1 goals will be added here.</p>
-        </div>
+  <header class="toolbar">
+    <div class="toolbar-inner">
+      <a class="tool" href="/rojesh/">Back to Hub</a>
+      <div class="toolbar-actions">
+        <button type="button" class="tool" id="print-page">Print / Save as PDF</button>
+        <form class="signout" method="post" action="/rojesh/logout">
+          <button type="submit">Sign out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="canvas">
+    <main class="sheet">
+      <header class="doc-head">
+        <h1>Q1 2027 Monthly Goals</h1>
+        <p class="subtitle">Locked monthly targets for January, February, and March 2027</p>
+        <p class="intro">This page records the three independent monthly goals Hawker Works LLC and Rojesh Bhattaari agreed for the first quarter of 2027. Alex and Rojesh can open it at the end of each month and check whether those goals were hit. Alex Hawker serves as Chief Editor.</p>
+        <dl class="meta">
+          <div>
+            <dt>Document</dt>
+            <dd>Q1 2027 Monthly Goals</dd>
+          </div>
+          <div>
+            <dt>Between</dt>
+            <dd>Hawker Works LLC (Alex Hawker, Chief Editor) &amp; Rojesh Bhattaari</dd>
+          </div>
+          <div>
+            <dt>Quarter covered</dt>
+            <dd>Q1 2027 (January, February, March 2027)</dd>
+          </div>
+          <div>
+            <dt>Last updated</dt>
+            <dd>December 18, 2026</dd>
+          </div>
+          <div>
+            <dt>Review cadence</dt>
+            <dd>Targets locked for Q1; reviewed together at the end of March 2027</dd>
+          </div>
+        </dl>
+      </header>
+
+      <section class="glance" aria-labelledby="glance-heading">
+        <h2 id="glance-heading">The three monthly goals</h2>
+        <dl>
+          <div class="glance-row">
+            <dt>Nashville To Do</dt>
+            <dd>Target <strong>150,000</strong> pageviews. Stretch <strong>165,000</strong> pageviews.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>Real Tennessee</dt>
+            <dd>Target <strong>40,000</strong> pageviews. Stretch <strong>45,000</strong> pageviews.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>Facebook page</dt>
+            <dd>Target <strong>15,000,000</strong> views. Stretch <strong>16,000,000</strong> views.</dd>
+          </div>
+          <div class="glance-row">
+            <dt>How they pay</dt>
+            <dd>Each goal is independent. Hitting Stretch pays the Stretch amount instead of Target. Past Stretch, the extra amount is uncapped.</dd>
+          </div>
+        </dl>
       </section>
+
+      <section class="block" aria-labelledby="goals-heading">
+        <h2 id="goals-heading">1. Monthly goals for Q1 2027</h2>
+        <p>These three goals stay the same in January, February, and March 2027. Each one is measured on its own at month-end.</p>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Nashville To Do blog</h3>
+            <p class="metric">nashvilletodo.com · monthly pageviews in Google Analytics</p>
+          </div>
+          <p class="baseline">Recent benchmark: 187k Oct, 168k Nov, ~137k Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target (Tier 1)</th>
+                <td>150,000 pageviews</td>
+                <td class="amt">+$65</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>165,000 pageviews</td>
+                <td class="amt">+$140 (replaces Tier 1)</td>
+              </tr>
+              <tr>
+                <th scope="row">Above Stretch</th>
+                <td>Every extra 1,000 pageviews over 165,000</td>
+                <td class="amt">+$5, uncapped</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Real Tennessee blog</h3>
+            <p class="metric">realtennesseelife.com · monthly pageviews in Google Analytics</p>
+          </div>
+          <p class="baseline">Recent benchmark: 25k Oct, 46k Nov, ~34k Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target (Tier 1)</th>
+                <td>40,000 pageviews</td>
+                <td class="amt">+$10</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>45,000 pageviews</td>
+                <td class="amt">+$20 (replaces Tier 1)</td>
+              </tr>
+              <tr>
+                <th scope="row">Above Stretch</th>
+                <td>Every extra 1,000 pageviews over 45,000</td>
+                <td class="amt">+$2, uncapped</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="note">Bonus rates will be raised once this blog moves up to Mediavine’s main program.</p>
+        </article>
+
+        <article class="property">
+          <div class="property-head">
+            <h3>Real Tennessee Facebook page</h3>
+            <p class="metric">Monthly views in Meta</p>
+          </div>
+          <p class="baseline">Recent benchmark: 16.3M Oct, 14.1M Nov, ~13M Dec pace</p>
+          <table class="rates">
+            <thead>
+              <tr>
+                <th scope="col">Level</th>
+                <th scope="col">Views</th>
+                <th scope="col" class="amt">Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Target (Tier 1)</th>
+                <td>15,000,000 views</td>
+                <td class="amt">+$50</td>
+              </tr>
+              <tr>
+                <th scope="row">Stretch</th>
+                <td>16,000,000 views</td>
+                <td class="amt">+$100 (replaces Tier 1)</td>
+              </tr>
+              <tr>
+                <th scope="row">Above Stretch</th>
+                <td>Every extra 1,000,000 views over 16,000,000</td>
+                <td class="amt">+$50, uncapped</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+
+      <section class="block" aria-labelledby="scorecard-heading">
+        <h2 id="scorecard-heading">2. Month-end check-in scorecard</h2>
+        <p>Fill in the Actual and Result / Bonus columns after the final numbers are pulled. A dash is left in place until then, so the page can be printed and completed by hand.</p>
+
+        <article class="month">
+          <h3>January 2027</h3>
+          <table class="scorecard">
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col">Target</th>
+                <th scope="col">Stretch</th>
+                <th scope="col">Actual</th>
+                <th scope="col">Result / Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Nashville To Do blog</th>
+                <td data-label="Target">150,000 pageviews</td>
+                <td data-label="Stretch">165,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee blog</th>
+                <td data-label="Target">40,000 pageviews</td>
+                <td data-label="Stretch">45,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee Facebook</th>
+                <td data-label="Target">15,000,000 views</td>
+                <td data-label="Stretch">16,000,000 views</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="month">
+          <h3>February 2027</h3>
+          <table class="scorecard">
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col">Target</th>
+                <th scope="col">Stretch</th>
+                <th scope="col">Actual</th>
+                <th scope="col">Result / Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Nashville To Do blog</th>
+                <td data-label="Target">150,000 pageviews</td>
+                <td data-label="Stretch">165,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee blog</th>
+                <td data-label="Target">40,000 pageviews</td>
+                <td data-label="Stretch">45,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee Facebook</th>
+                <td data-label="Target">15,000,000 views</td>
+                <td data-label="Stretch">16,000,000 views</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+
+        <article class="month">
+          <h3>March 2027</h3>
+          <table class="scorecard">
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col">Target</th>
+                <th scope="col">Stretch</th>
+                <th scope="col">Actual</th>
+                <th scope="col">Result / Bonus</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Nashville To Do blog</th>
+                <td data-label="Target">150,000 pageviews</td>
+                <td data-label="Stretch">165,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee blog</th>
+                <td data-label="Target">40,000 pageviews</td>
+                <td data-label="Stretch">45,000 pageviews</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Real Tennessee Facebook</th>
+                <td data-label="Target">15,000,000 views</td>
+                <td data-label="Stretch">16,000,000 views</td>
+                <td class="blank" data-label="Actual">—</td>
+                <td class="blank" data-label="Result / Bonus">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </article>
+      </section>
+
+      <section class="conditions" aria-labelledby="review-heading">
+        <h2 id="review-heading">3. How month-end review and payout work</h2>
+        <ul>
+          <li>All three goals are independent. Hitting one pays out even if another misses. Hitting Stretch pays the Stretch amount instead of Target.</li>
+          <li>Final numbers are pulled from Google Analytics and Meta about one week after month-end and added to the next semi-monthly payment (<strong>$650</strong> on the 15th and 30th).</li>
+          <li>Daily publishing expectation: 35 pieces of original, quality content per day across the pages. Pages must stay restriction-free and monetized, as detailed in the <a href="/rojesh/contract/">2027 Working Agreement</a>.</li>
+        </ul>
+        <p class="links">Live month-to-date numbers: <a href="/rojesh/monthly-dashboard/">Pages Dashboard</a>. Full terms: <a href="/rojesh/contract/">2027 Working Agreement</a>.</p>
+      </section>
+
+      <p class="doc-end">Hawker Works LLC and Rojesh Bhattaari · Q1 2027 · Alex Hawker, Chief Editor</p>
     </main>
   </div>
+  <script>
+    document.getElementById("print-page").addEventListener("click", function () {
+      window.print();
+    });
+  </script>
 </body>
 </html>

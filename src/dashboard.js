@@ -22,6 +22,12 @@ const POST_BATCH_SIZE = 20;
 const TOP_POSTS = 20;
 const TOP_CATEGORIES = 8;
 
+export function isUncategorizedCategory(category) {
+  const name = String(category?.name || "").trim().toLowerCase();
+  const slug = String(category?.slug || "").trim().toLowerCase();
+  return name === "uncategorized" || slug === "uncategorized";
+}
+
 export const SITES = [
   {
     key: "nashville",
@@ -653,6 +659,7 @@ function aggregateCategories(posts, sitePageviews) {
     }
   }
   return [...map.values()]
+    .filter((row) => !isUncategorizedCategory(row))
     .sort((a, b) => b.pageviews - a.pageviews || a.name.localeCompare(b.name))
     .slice(0, TOP_CATEGORIES)
     .map((row) => ({ ...row, share: percent(row.pageviews, sitePageviews) }));
