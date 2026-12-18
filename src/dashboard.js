@@ -3,13 +3,14 @@
  *
  * Live stats come from Umami Cloud for Nashville To Do and Real Tennessee.
  * WordPress supplies post titles and categories. Real Tennessee Facebook
- * page views are intentionally left out so a later phase can add them
- * beside these two sites.
+ * is a manual Meta export rendered by the page from static JSON. Its bonus
+ * uses the same stretch-replaces-tier-1 rule, tracked separately from the blogs.
  *
- * Each blog pays on its own. Reaching stretch replaces tier 1 (they do not
- * stack). Past stretch, earnings keep going:
+ * Each goal pays on its own. Reaching stretch replaces tier 1 (they do not
+ * stack). Past stretch, the bonus keeps going:
  *   Nashville To Do: 150,000 → +$65, 165,000 → +$140, then +$5 per extra 1,000
  *   Real Tennessee:   40,000 → +$10,  45,000 → +$20, then +$2 per extra 1,000
+ *   Facebook views: 15,000,000 → +$50, 16,000,000 → +$100, then +$50 per extra 1,000,000
  */
 
 const TIMEZONE = "America/Chicago";
@@ -45,6 +46,12 @@ export const SITES = [
     },
   },
 ];
+
+export const FACEBOOK_GOAL = {
+  tier1: { views: 15_000_000, bonus: 50 },
+  stretch: { views: 16_000_000, bonus: 100 },
+  overage: { views: 1_000_000, bonus: 50 },
+};
 
 const NAMED_ENTITIES = {
   amp: "&",

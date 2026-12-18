@@ -15,3 +15,5 @@ node_modules
 .npmrc
 src
 src/**
+scripts
+scripts/**

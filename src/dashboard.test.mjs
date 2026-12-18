@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import "./test-polyfill.mjs";
 import worker from "./worker.js";
+import { buildSnapshot, headlineFromTitle } from "../scripts/import-facebook-csv.mjs";
 import {
+  FACEBOOK_GOAL,
   SITES,
   assembleDashboard,
   bonusFor,
@@ -48,6 +50,14 @@ describe("bonus math", () => {
     [REAL.goal, 45_999, 20],
     [REAL.goal, 46_000, 22],
     [REAL.goal, 47_000, 24],
+    [FACEBOOK_GOAL, 14_999_999, 0],
+    [FACEBOOK_GOAL, 15_000_000, 50],
+    [FACEBOOK_GOAL, 15_999_999, 50],
+    [FACEBOOK_GOAL, 16_000_000, 100],
+    [FACEBOOK_GOAL, 16_999_999, 100],
+    [FACEBOOK_GOAL, 17_000_000, 150],
+    [FACEBOOK_GOAL, 17_500_000, 150],
+    [FACEBOOK_GOAL, 18_000_000, 200],
   ];
 
   for (const [goal, views, expected] of cases) {
@@ -61,6 +71,18 @@ describe("bonus math", () => {
     assert.notEqual(bonusFor(165_000, NASH.goal), 65 + 140);
     assert.equal(bonusFor(45_000, REAL.goal), 20);
     assert.notEqual(bonusFor(45_000, REAL.goal), 10 + 20);
+    assert.equal(bonusFor(16_000_000, FACEBOOK_GOAL), 100);
+    assert.notEqual(bonusFor(16_000_000, FACEBOOK_GOAL), 50 + 100);
+  });
+
+  it("counts Facebook overage in whole millions", () => {
+    const over = describeBonus(17_500_000, FACEBOOK_GOAL);
+    assert.equal(over.status, "stretch");
+    assert.equal(over.earned, 150);
+    assert.equal(over.uncappedBonus, 50);
+    assert.equal(over.pastStretch, 1_500_000);
+    assert.equal(over.next.viewsNeeded, 500_000);
+    assert.equal(over.next.bonus, 50);
   });
 
   it("describes the next milestone and uncapped extra", () => {
@@ -503,8 +525,91 @@ describe("dashboard page", () => {
     assert.match(script, /Both sites/);
     assert.match(script, /Top \$\{count\}/);
     assert.match(script, /Clear filter/);
+    assert.match(script, /15_000_000/);
+    assert.match(script, /16_000_000/);
+    assert.match(script, /All Goals/);
+    assert.match(script, /Blogs \(Live · Umami\)/);
+    assert.match(script, /No Facebook upload yet for this month/);
+    assert.match(script, /restriction-free/);
+    assert.match(script, /Tier 1 \(15M\)/);
+    assert.match(script, /manual upload/);
+    assert.match(html, /restriction-free/);
+    assert.match(html, /Meta/);
   });
 });
+
+describe("facebook snapshot", () => {
+  const raw = readFileSync(new URL("../rojesh/monthly-dashboard/data/facebook-2026-12.json", import.meta.url), "utf8");
+  const snapshot = JSON.parse(raw);
+
+  it("keeps December performance totals and drops every revenue field", () => {
+    assert.equal(snapshot.month, "2026-12");
+    assert.equal(snapshot.updatedAt, "2026-12-18T10:53:00-06:00");
+    assert.deepEqual(snapshot.dateRange, {
+      start: "2026-12-01",
+      end: "2026-12-18",
+      label: "Dec 1 – Dec 18, 2026",
+    });
+    assert.equal(snapshot.summary.postCount, 228);
+    assert.equal(snapshot.summary.views, 7_853_067);
+    assert.equal(snapshot.summary.viewers, 5_468_637);
+    assert.equal(snapshot.summary.projectedViews, 13_524_727);
+    assert.equal(snapshot.summary.dailyAverage, 436_282);
+    assert.equal(snapshot.dailyViews.length, 18);
+    assert.equal(snapshot.topPosts.length, 30);
+    assert.equal(snapshot.topPosts[0].views, 804_467);
+    assert.equal(snapshot.topPosts[0].topic, "Weather & Outdoors");
+    assert.equal(
+      snapshot.topics.reduce((total, topic) => total + topic.views, 0),
+      snapshot.summary.views,
+    );
+    assert.equal(
+      snapshot.postTypes.reduce((total, type) => total + type.views, 0),
+      snapshot.summary.views,
+    );
+    assert.ok(snapshot.topPosts.every((post, index) => index === 0 || post.views <= snapshot.topPosts[index - 1].views));
+
+    const keys = [];
+    walk(snapshot, keys);
+    assert.deepEqual(keys.filter((key) => /earn|monetiz|revenue|stars|\busd\b/i.test(key)), []);
+    assert.equal(raw.includes("Approximate earnings"), false);
+    assert.equal(raw.includes("Content monetization"), false);
+    assert.equal(raw.includes("Stars (USD)"), false);
+  });
+
+  it("strips revenue columns from a future export and keeps U.S. inside a headline", () => {
+    const csv = [
+      "Post ID,Title,Publish time,Permalink,Post type,Views,Viewers,Interactions,Reactions,Comments,Shares,Saves,Net follows,Approximate earnings (USD),Content monetization (USD),Stars (USD)",
+      "1,\"Hello U.S. Senate fans.\nThis is the second line.\",12/02/2026 09:15,https://www.facebook.com/realtennessee/posts/1,Photo,\"1,200\",800,10,8,1,1,0,-2,12.50,9.25,1.00",
+      "2,\"Snow on the Smokies.\",12/03/2026 08:00,https://www.facebook.com/realtennessee/posts/2,Reel,800,700,4,3,0,1,0,1,0.03,0.03,0",
+    ].join("\n");
+    const built = buildSnapshot(csv, { month: "2026-12", updatedAt: "2026-12-18T10:53:00-06:00" });
+    const encoded = JSON.stringify(built);
+    assert.equal(built.summary.views, 2_000);
+    assert.equal(built.summary.netFollows, -1);
+    assert.equal(built.summary.postCount, 2);
+    assert.equal(built.topPosts[0].postType, "Photo");
+    assert.equal(built.topPosts[0].headline, "Hello U.S. Senate fans. This is the second line.");
+    assert.equal(encoded.includes("12.50"), false);
+    assert.equal(encoded.includes("9.25"), false);
+    assert.equal(encoded.includes("earnings"), false);
+    assert.equal(encoded.includes("monetization"), false);
+    assert.equal(encoded.includes("Stars"), false);
+    assert.equal(headlineFromTitle("After 16 years, the U.S. Senate passed it."), "After 16 years, the U.S. Senate passed it.");
+  });
+});
+
+function walk(value, keys) {
+  if (Array.isArray(value)) {
+    value.forEach((item) => walk(item, keys));
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  for (const [key, child] of Object.entries(value)) {
+    keys.push(key);
+    walk(child, keys);
+  }
+}
 
 function fakeReport(site, pageviews, range) {
   return buildSiteReport({
