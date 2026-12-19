@@ -757,6 +757,15 @@ describe("dashboard page", () => {
     assert.match(css, /\.legend \.pace-key i \{[^}]*border-left:\s*2px dashed var\(--pace\)/s);
     assert.match(script, /layoutMeterFlags/);
     assert.match(script, /placeFlag/);
+    assert.match(script, /translateX\(-50%\)/);
+    assert.match(script, /if \(current <= stretch\) return stretch \* 1\.12;/);
+    assert.match(script, /return current \* 1\.06;/);
+    assert.doesNotMatch(script, /stretch\.views \/ 0\.7/);
+    assert.doesNotMatch(script, /placeFlag\(target, targetX, width, "before"\)/);
+    assert.doesNotMatch(script, /placeFlag\(stretch, stretchX, width, "after"\)/);
+    assert.match(css, /\.flag \{[^}]*font-size:\s*10\.5px/s);
+    assert.match(css, /\.flag \{[^}]*padding:\s*2px 5px/s);
+    assert.match(css, /\.flag \{[^}]*transform:\s*translateX\(-50%\)/s);
     assert.doesNotMatch(script, /--stem-x/);
     assert.match(script, /const pacePct = data\.isCurrent \? data\.monthProgress \* tierPct : null;/);
     assert.doesNotMatch(script, /data\.monthProgress \* stretchPct/);
@@ -766,6 +775,28 @@ describe("dashboard page", () => {
     assert.match(script, /Target hit, and behind a straight-line pace to Stretch/);
     assert.match(script, /site\.goal\.tier1\.views \* data\.monthProgress/);
     assert.match(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
+  });
+
+  it("centers Target, Baseline, and Stretch pills on their own ticks", () => {
+    const script = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.js", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.css", import.meta.url), "utf8");
+    assert.match(script, /placeFlag\(target, targetPct, width\)/);
+    assert.match(script, /placeFlag\(baseline, Number\(meter\.dataset\.baselinePct\), width\)/);
+    assert.match(script, /placeFlag\(stretch, stretchPct, width\)/);
+    assert.match(script, /flag\.style\.left = `\$\{tickPct\}%`/);
+    assert.match(script, /translateX\(-50%\)/);
+    assert.match(script, /keepBelowFlagsApart\(baseline, stretch, width\)/);
+    assert.match(css, /@media \(max-width: 720px\) \{[\s\S]*\.flag \{ font-size: 10\.5px; padding: 2px 5px; \}/);
+    assert.match(css, /\.flag-row\.below \.flag\.stretch \{ top: 1\.4rem; \}/);
+    assert.match(script, /max-width: 720px/);
+    const nashvilleScale = 165_000 * 1.12;
+    assert.equal(Math.round((165_000 / nashvilleScale) * 1000) / 10, 89.3);
+    assert.ok((150_000 / nashvilleScale) * 100 > 80);
+    assert.ok((135_000 / nashvilleScale) * 100 > 70);
+    const facebookScale = 16_000_000 * 1.12;
+    assert.equal(Math.round((16_000_000 / facebookScale) * 1000) / 10, 89.3);
+    const todayPct = ((150_000 * 0.5) / nashvilleScale) * 100;
+    assert.equal(Math.round(todayPct * 10) / 10, 40.6);
   });
 
   it("explains the dotted Today pace line only while that marker is shown", () => {

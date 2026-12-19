@@ -611,13 +611,14 @@ select,
   display: inline-flex;
   align-items: center;
   max-width: 100%;
-  padding: 0.12rem 0.48rem;
+  padding: 2px 5px;
   border-radius: 999px;
-  font-size: 0.72rem;
+  font-size: 10.5px;
   font-weight: 600;
-  letter-spacing: 0.01em;
-  line-height: 1.25;
+  letter-spacing: 0;
+  line-height: 1.2;
   white-space: nowrap;
+  transform: translateX(-50%);
 }
 
 .flag-row.above .flag {
@@ -1171,8 +1172,9 @@ code {
   .stat-grid,
   .goal .stat-grid,
   .goal.facebook .stat-grid { grid-template-columns: 1fr 1fr; }
-  .flag { font-size: 0.64rem; padding: 0.08rem 0.34rem; }
-  .meter-scale { --flag-gutter: 1.22rem; }
+  .flag { font-size: 10.5px; padding: 2px 5px; }
+  .meter-scale { --flag-gutter: 2.72rem; }
+  .flag-row.below .flag.stretch { top: 1.4rem; }
   .post { grid-template-columns: auto 1fr; }
   .post-stats { grid-column: 2; justify-items: start; }
   .cat { grid-template-columns: 1fr; }
