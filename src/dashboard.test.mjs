@@ -632,6 +632,24 @@ describe("dashboard page", () => {
     assert.doesNotMatch(script, /straight-line pace to Stretch/);
     assert.doesNotMatch(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
   });
+
+  it("explains the dotted Today pace line only while that marker is shown", () => {
+    const script = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.js", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.css", import.meta.url), "utf8");
+    const html = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
+    const note = "Dotted line: where the bar needs to be today to stay on pace for Target.";
+    assert.match(script, new RegExp(note.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(script, /if \(pacePct == null\) return keys;/);
+    assert.match(script, /class: "fine pace-note"/);
+    assert.match(script, /class: "legend-block"/);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*font-size:\s*0\.84rem/s);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*font-weight:\s*400/s);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*color:\s*var\(--muted\)/s);
+    assert.doesNotMatch(script, /bonus|payout|signedMoney/i);
+    assert.doesNotMatch(css, /bonus|payout|\$/i);
+    assert.doesNotMatch(html, /bonus|payout|\$/i);
+    assert.equal(note.includes("$"), false);
+  });
 });
 
 describe("facebook snapshot", () => {
