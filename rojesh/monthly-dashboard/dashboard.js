@@ -23,6 +23,10 @@ const state = {
   fbTopic: null,
   fbType: null,
   loading: false,
+  facebookUploading: false,
+  facebookNotice: "",
+  facebookError: "",
+  storageConfigured: null,
 };
 
 const SITE_CLASS = { nashville: "nashville", realtn: "realtn", facebook: "facebook" };
@@ -54,6 +58,7 @@ async function load() {
     }
     state.umami = umami;
     state.facebook = facebook;
+    state.storageConfigured = facebook.storageConfigured ?? state.storageConfigured;
     state.data = umami.status === "ready" ? umami.data : null;
     if (state.category && state.data && !categoryStillExists(state.category, state.data)) state.category = null;
     if (state.fbTopic && facebook.status === "ready" && !facebook.data.topics.some((topic) => topic.slug === state.fbTopic)) {
@@ -90,17 +95,49 @@ async function fetchUmami() {
 }
 
 async function fetchFacebook(month) {
-  const response = await fetch(`/rojesh/monthly-dashboard/data/facebook-${month}.json`, {
-    headers: { Accept: "application/json" },
-    cache: "no-store",
-  });
+  const api = await readFacebookResponse(
+    await fetch(`/rojesh/api/facebook?month=${encodeURIComponent(month)}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    }),
+    month,
+  );
+  if (api.status === "ready" || api.status === "auth") return api;
+  if (api.status === "missing" || api.status === "error") {
+    const fallback = await readFacebookResponse(
+      await fetch(`/rojesh/monthly-dashboard/data/facebook-${month}.json`, {
+        headers: { Accept: "application/json" },
+        cache: "no-store",
+      }),
+      month,
+    );
+    if (fallback.status === "ready" || fallback.status === "auth") {
+      return { ...fallback, storageConfigured: api.storageConfigured };
+    }
+    if (api.status === "missing" || fallback.status === "missing") {
+      return { status: "missing", storageConfigured: api.storageConfigured };
+    }
+  }
+  return api;
+}
+
+async function readFacebookResponse(response, month) {
   const type = response.headers.get("content-type") || "";
-  if (response.status === 404) return { status: "missing" };
+  const storageHeader = response.headers.get("X-Storage-Configured");
+  const storageConfigured = storageHeader == null ? undefined : storageHeader === "true";
   if (response.status === 401 || type.includes("text/html")) return { status: "auth" };
-  if (!response.ok) return { status: "error" };
+  if (response.status === 404) return { status: "missing", storageConfigured };
   const payload = await response.json().catch(() => null);
-  if (!payload || payload.month !== month || !snapshotIsClean(payload) || !payload.summary) return { status: "error" };
-  return { status: "ready", data: payload };
+  if (payload?.code === "UNAUTHENTICATED") return { status: "auth" };
+  if (!response.ok) return { status: "error", storageConfigured: payload?.storageConfigured ?? storageConfigured };
+  if (!payload || payload.month !== month || !snapshotIsClean(payload) || !payload.summary) {
+    return { status: "error", storageConfigured: payload?.storageConfigured ?? storageConfigured };
+  }
+  return {
+    status: "ready",
+    data: payload,
+    storageConfigured: payload.storageConfigured ?? storageConfigured,
+  };
 }
 
 function snapshotIsClean(value) {
@@ -198,15 +235,141 @@ function paintBars() {
 
 function renderFacebookBanner() {
   const facebook = state.facebook;
-  if (facebook?.status === "ready") {
-    return el("div", { class: "fb-banner", role: "status" }, [
-      el("strong", { text: `Facebook last updated: ${manualStamp(facebook.data.updatedAt)} (manual upload)` }),
-    ]);
-  }
+  const ready = facebook?.status === "ready";
   const missing = facebook?.status === "missing";
-  return el("div", { class: "fb-banner missing", role: "status" }, [
-    el("strong", { text: missing ? "Facebook: no manual upload yet for this month" : "Facebook snapshot could not be read" }),
+  const stamp = ready
+    ? `Facebook last updated: ${facebookStamp(facebook.data)} (manual upload)`
+    : missing
+      ? "Facebook: no manual upload yet for this month"
+      : "Facebook snapshot could not be read";
+  const banner = el("div", {
+    class: `fb-banner${ready ? "" : " missing"}`,
+    role: "status",
+  }, [
+    el("div", { class: "fb-banner-copy" }, [
+      el("strong", { text: stamp }),
+      el("p", { class: "fb-banner-help", text: "Drop a Meta Business Suite CSV here, or choose Upload CSV." }),
+    ]),
+    facebookUploadControls(),
   ]);
+  bindFacebookDrop(banner);
+  const nodes = [banner];
+  if (state.facebookNotice) {
+    nodes.push(el("div", { class: "fb-toast", role: "status" }, [state.facebookNotice]));
+  }
+  if (state.facebookError) {
+    nodes.push(el("div", { class: "fb-upload-error", role: "alert" }, [state.facebookError]));
+  }
+  return el("div", { class: "fb-banner-wrap" }, nodes);
+}
+
+function facebookUploadControls() {
+  const input = el("input", {
+    id: "facebook-csv",
+    class: "fb-file",
+    type: "file",
+    accept: ".csv,text/csv",
+    "aria-label": "Upload Facebook CSV",
+  });
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    if (file) uploadFacebookCsv(file);
+    input.value = "";
+  });
+  const button = el("button", {
+    class: "fb-upload",
+    type: "button",
+    text: state.facebookUploading ? "Uploading..." : "Upload CSV",
+  });
+  if (state.facebookUploading) button.disabled = true;
+  button.addEventListener("click", () => input.click());
+  return el("div", { class: "fb-upload-controls" }, [button, input]);
+}
+
+function bindFacebookDrop(banner) {
+  const stop = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  banner.addEventListener("dragenter", (event) => {
+    stop(event);
+    banner.classList.add("drop-target");
+  });
+  banner.addEventListener("dragover", (event) => {
+    stop(event);
+    banner.classList.add("drop-target");
+  });
+  banner.addEventListener("dragleave", (event) => {
+    stop(event);
+    if (!banner.contains(event.relatedTarget)) banner.classList.remove("drop-target");
+  });
+  banner.addEventListener("drop", (event) => {
+    stop(event);
+    banner.classList.remove("drop-target");
+    const file = event.dataTransfer?.files?.[0];
+    if (file) uploadFacebookCsv(file);
+  });
+}
+
+async function uploadFacebookCsv(file) {
+  if (state.facebookUploading) return;
+  const name = String(file?.name || "").toLowerCase();
+  if (!file || (name && !name.endsWith(".csv") && file.type && !/csv|text\/plain/.test(file.type))) {
+    state.facebookError = "Choose a Meta Business Suite CSV export.";
+    state.facebookNotice = "";
+    renderDashboard();
+    return;
+  }
+  state.facebookUploading = true;
+  state.facebookError = "";
+  state.facebookNotice = "";
+  renderDashboard();
+  try {
+    const body = new FormData();
+    body.append("file", file, file.name || "facebook.csv");
+    const response = await fetch("/rojesh/api/facebook-upload", {
+      method: "POST",
+      body,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) {
+      renderAuth();
+      return;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.facebookError = payload.error || "The CSV could not be uploaded.";
+      return;
+    }
+    if (!payload || !payload.month || !payload.summary || !snapshotIsClean(payload)) {
+      state.facebookError = "The upload finished, but the snapshot was missing the expected performance fields.";
+      return;
+    }
+    state.month = payload.month;
+    const url = new URL(window.location.href);
+    url.searchParams.set("month", state.month);
+    history.replaceState(null, "", url);
+    state.facebook = { status: "ready", data: payload, storageConfigured: payload.storageConfigured };
+    state.storageConfigured = payload.storageConfigured ?? true;
+    state.fbTopic = null;
+    state.fbType = null;
+    const notice = `Updated ${longMonth(payload.month)} — ${formatInt(payload.summary.postCount)} posts, ${formatInt(payload.summary.views)} views`;
+    state.facebookNotice = notice;
+    await load();
+    state.facebookNotice = notice;
+  } catch {
+    state.facebookError = "The CSV could not be uploaded. Try again in a moment.";
+  } finally {
+    state.facebookUploading = false;
+    if (state.facebook?.status !== "auth") renderDashboard();
+  }
+}
+
+function facebookStamp(snapshot) {
+  if (snapshot?.lastUpdatedDisplay) return snapshot.lastUpdatedDisplay;
+  return manualStamp(snapshot?.lastUpdated || snapshot?.updatedAt);
 }
 
 function renderSwitchbar() {
@@ -313,7 +476,7 @@ function blogKpiNote(site, data) {
 function facebookKpi(facebook) {
   const views = facebook ? facebook.summary.views : null;
   const note = facebook
-    ? `Target 15M · last updated ${shortDate(facebook.updatedAt)}`
+    ? `Target 15M · last updated ${shortDate(facebook.lastUpdated || facebook.updatedAt)}`
     : "No Facebook upload yet for this month";
   return tile("Real Tennessee Facebook views", displayCount(views), note, "facebook");
 }
@@ -876,7 +1039,7 @@ function renderFacebookEmpty() {
   return el("section", { class: "setup facebook-empty" }, [
     el("p", { class: "eyebrow", text: "Manual snapshot" }),
     el("h2", { text: "No Facebook upload yet for this month" }),
-    el("p", { class: "cheer", text: "Real Tennessee Facebook comes from a Meta Business Suite export. This month doesn’t have one yet, so there’s nothing to chart. Upload facebook-YYYY-MM.json when the next file is ready." }),
+    el("p", { class: "cheer", text: "Real Tennessee Facebook comes from a Meta Business Suite export. This month doesn’t have one yet, so there’s nothing to chart. Use Upload CSV to add the latest export." }),
   ]);
 }
 
@@ -1101,7 +1264,7 @@ function facebookSite(fb) {
     dailyAverage: fb.summary.dailyAverage,
     projectedPageviews: projected,
     postsPublished: fb.summary.postCount,
-    lastUpdated: manualStamp(fb.updatedAt),
+    lastUpdated: facebookStamp(fb),
     daily: facebookDays(fb),
     paceData: {
       label: longMonth(fb.month),
@@ -1143,7 +1306,7 @@ function updateFootnote() {
   const node = document.querySelector("#footnote-copy");
   if (!node) return;
   const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
-  const when = facebook ? `last updated ${manualStamp(facebook.updatedAt)}` : "no upload for the selected month yet";
+  const when = facebook ? `last updated ${facebookStamp(facebook)}` : "no upload for the selected month yet";
   node.textContent = `Nashville To Do and Real Tennessee track live through Umami. Real Tennessee Facebook is updated manually from a Meta export (${when}). Final monthly numbers are verified in Google Analytics and Meta.`;
 }
 
