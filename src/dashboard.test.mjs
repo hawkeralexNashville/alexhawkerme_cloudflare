@@ -623,6 +623,14 @@ describe("dashboard page", () => {
     assert.match(script, /layoutMeterFlags/);
     assert.match(script, /placeFlag/);
     assert.doesNotMatch(script, /--stem-x/);
+    assert.match(script, /const pacePct = data\.isCurrent \? data\.monthProgress \* tierPct : null;/);
+    assert.doesNotMatch(script, /data\.monthProgress \* stretchPct/);
+    assert.match(script, /On a straight-line pace to Target/);
+    assert.match(script, /Behind a straight-line pace to Target/);
+    assert.match(script, /Target reached, and the month is still open/);
+    assert.match(script, /site\.goal\.tier1\.views \* data\.monthProgress/);
+    assert.doesNotMatch(script, /straight-line pace to Stretch/);
+    assert.doesNotMatch(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
   });
 });
 

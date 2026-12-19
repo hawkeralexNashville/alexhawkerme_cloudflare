@@ -351,7 +351,7 @@ function goalCard(site, data) {
   const tierPct = (goal.tier1.views / scale) * 100;
   const stretchPct = (goal.stretch.views / scale) * 100;
   const fillPct = Math.min(100, (views / scale) * 100);
-  const pacePct = data.isCurrent ? data.monthProgress * stretchPct : null;
+  const pacePct = data.isCurrent ? data.monthProgress * tierPct : null;
   const goldAt = fillPct > stretchPct ? `${(stretchPct / Math.max(fillPct, 0.01)) * 100}%` : "100%";
 
   const track = el("div", { class: "track" }, [
@@ -1239,9 +1239,10 @@ function paceLine(site, data) {
   if (!data.isCurrent) return `${data.label} is closed. ${formatInt(site.stats.pageviews)} is the final total.`;
   if (data.early) return `It’s early in the month, so this pace will swing as the days fill in. ${projected}.`;
   if (site.stats.pageviews >= site.goal.stretch.views) return `Past Stretch, and the month is still open. ${projected}.`;
-  const line = site.goal.stretch.views * data.monthProgress;
-  if (site.stats.pageviews >= line) return `Ahead of a straight-line pace to Stretch. ${projected}.`;
-  return `Behind a straight-line pace to Stretch. ${projected}.`;
+  if (site.stats.pageviews >= site.goal.tier1.views) return `Target reached, and the month is still open. ${projected}.`;
+  const line = site.goal.tier1.views * data.monthProgress;
+  if (site.stats.pageviews >= line) return `On a straight-line pace to Target. ${projected}.`;
+  return `Behind a straight-line pace to Target. ${projected}.`;
 }
 
 function meterLabel(site, data, status) {
