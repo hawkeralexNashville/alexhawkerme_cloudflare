@@ -605,39 +605,50 @@ function layoutMeterFlag(meter) {
   if (!track || !target || !stretch) return;
   const width = track.clientWidth;
   if (!width) return;
-  const targetX = (Number(meter.dataset.targetPct) / 100) * width;
-  const stretchX = (Number(meter.dataset.stretchPct) / 100) * width;
+  const targetPct = Number(meter.dataset.targetPct);
+  const stretchPct = Number(meter.dataset.stretchPct);
   if (baseline && meter.dataset.baselinePct) {
-    const baselineX = (Number(meter.dataset.baselinePct) / 100) * width;
-    placeFlag(baseline, baselineX, width, "before");
+    placeFlag(baseline, Number(meter.dataset.baselinePct), width);
   }
-  placeFlag(target, targetX, width, "before");
-  placeFlag(stretch, stretchX, width, "after");
+  placeFlag(target, targetPct, width);
+  placeFlag(stretch, stretchPct, width);
   keepBelowFlagsApart(baseline, stretch, width);
 }
 
 function keepBelowFlagsApart(baseline, stretch, width) {
   if (!baseline || !stretch) return;
-  const gap = 8;
-  const baselineRight = baseline.offsetLeft + baseline.offsetWidth;
-  if (baselineRight + gap <= stretch.offsetLeft) return;
-  const maxStretchLeft = Math.max(0, width - stretch.offsetWidth);
-  const stretchLeft = Math.min(maxStretchLeft, baselineRight + gap);
-  stretch.style.left = `${stretchLeft}px`;
-  if (baseline.offsetLeft + baseline.offsetWidth + gap > stretch.offsetLeft) {
-    baseline.style.left = `${Math.max(0, stretch.offsetLeft - gap - baseline.offsetWidth)}px`;
+  if (window.matchMedia("(max-width: 720px)").matches) return;
+  const gap = 3;
+  const baselineBox = flagBox(baseline);
+  const stretchBox = flagBox(stretch);
+  if (baselineBox.right + gap <= stretchBox.left) return;
+  const overlap = baselineBox.right + gap - stretchBox.left;
+  const nextLeft = Math.max(0, baselineBox.left - overlap);
+  baseline.style.left = `${nextLeft}px`;
+  baseline.style.transform = "none";
+  const nudged = flagBox(baseline);
+  if (nudged.right + gap > stretchBox.left) {
+    const maxStretchLeft = Math.max(0, width - stretch.offsetWidth);
+    stretch.style.left = `${Math.min(maxStretchLeft, nudged.right + gap)}px`;
+    stretch.style.transform = "none";
   }
 }
 
-function placeFlag(flag, tickX, width, side) {
+function flagBox(flag) {
+  const left = flag.getBoundingClientRect().left - flag.parentElement.getBoundingClientRect().left;
+  return { left, right: left + flag.offsetWidth };
+}
+
+function placeFlag(flag, tickPct, width) {
   const flagW = flag.offsetWidth;
-  const gap = 1;
-  const maxLeft = Math.max(0, width - flagW);
-  let left = side === "before" ? tickX - flagW - gap : tickX + gap;
-  if (side === "before" && left < 0) left = Math.min(tickX + gap, maxLeft);
-  if (side === "after" && left > maxLeft) left = Math.max(0, tickX - flagW - gap);
-  left = Math.min(maxLeft, Math.max(0, left));
-  flag.style.left = `${left}px`;
+  const tickX = (Number(tickPct) / 100) * width;
+  let shift = 0;
+  const overflowRight = tickX + flagW / 2 - width;
+  const overflowLeft = flagW / 2 - tickX;
+  if (overflowRight > 0.5) shift = -overflowRight;
+  else if (overflowLeft > 0.5) shift = overflowLeft;
+  flag.style.left = `${tickPct}%`;
+  flag.style.transform = shift ? `translateX(calc(-50% + ${shift}px))` : "translateX(-50%)";
 }
 
 function legend(goal, data, pacePct) {
@@ -1388,10 +1399,10 @@ function signedCount(value) {
 }
 
 function scaleMax(site) {
-  const basis = Math.max(site.stats.pageviews, site.projectedPageviews, site.goal.stretch.views);
-  const labeled = site.goal.stretch.views / 0.7;
-  if (basis <= site.goal.stretch.views) return labeled;
-  return Math.max(basis * 1.08, labeled);
+  const current = Math.max(0, Number(site.stats.pageviews) || 0);
+  const stretch = site.goal.stretch.views;
+  if (current <= stretch) return stretch * 1.12;
+  return current * 1.06;
 }
 
 function paceStatus(site, data) {
