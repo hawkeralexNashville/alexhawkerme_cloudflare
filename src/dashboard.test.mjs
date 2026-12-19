@@ -26,6 +26,7 @@ import {
   isLikelyPostPath,
   isUncategorizedCategory,
   monthRange,
+  paceStatus,
   parseMonthParam,
   plainText,
   projectPageviews,
@@ -37,6 +38,105 @@ import {
 const NASH = SITES[0];
 const REAL = SITES[1];
 const NOW = new Date("2026-12-18T18:34:15.000Z");
+
+describe("goal milestones", () => {
+  it("records December baseline, target, and stretch for all three goals", () => {
+    assert.equal(NASH.goal.baseline.views, 135_000);
+    assert.equal(NASH.goal.tier1.views, 150_000);
+    assert.equal(NASH.goal.stretch.views, 165_000);
+    assert.equal(REAL.goal.baseline.views, 35_000);
+    assert.equal(REAL.goal.tier1.views, 40_000);
+    assert.equal(REAL.goal.stretch.views, 45_000);
+    assert.equal(FACEBOOK_GOAL.baseline.views, 13_000_000);
+    assert.equal(FACEBOOK_GOAL.tier1.views, 15_000_000);
+    assert.equal(FACEBOOK_GOAL.stretch.views, 16_000_000);
+  });
+
+  it("does not pay a bonus for reaching Baseline", () => {
+    assert.equal(bonusFor(135_000, NASH.goal), 0);
+    assert.equal(bonusFor(35_000, REAL.goal), 0);
+    assert.equal(bonusFor(13_000_000, FACEBOOK_GOAL), 0);
+  });
+});
+
+describe("target-first pace badges", () => {
+  const midMonth = { isCurrent: true, monthProgress: 0.5 };
+  const lateMonth = { isCurrent: true, monthProgress: 0.95 };
+
+  function siteAt(goal, views, projected) {
+    return { stats: { pageviews: views }, projectedPageviews: projected, goal };
+  }
+
+  it("says Behind target pace before Target when projection and straight-line pace both miss", () => {
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 50_000, 110_000), midMonth),
+      { label: "Behind target pace", tone: "warn" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(REAL.goal, 12_000, 28_000), midMonth),
+      { label: "Behind target pace", tone: "warn" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(FACEBOOK_GOAL, 6_000_000, 12_000_000), midMonth),
+      { label: "Behind target pace", tone: "warn" },
+    );
+  });
+
+  it("says On target pace when projected views reach Target or views meet straight-line Target pace", () => {
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 60_000, 150_000), midMonth),
+      { label: "On target pace", tone: "good" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 80_000, 120_000), midMonth),
+      { label: "On target pace", tone: "good" },
+    );
+  });
+
+  it("never says On stretch pace before Target is hit", () => {
+    const status = paceStatus(siteAt(NASH.goal, 90_000, 180_000), midMonth);
+    assert.equal(status.label, "On target pace");
+    assert.notEqual(status.label, "On stretch pace");
+    assert.equal(
+      paceStatus(siteAt(FACEBOOK_GOAL, 8_000_000, 16_500_000), midMonth).label,
+      "On target pace",
+    );
+  });
+
+  it("compares against Stretch only after Target is hit", () => {
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 150_000, 158_000), lateMonth),
+      { label: "Behind stretch pace", tone: "warn" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 158_000, 166_000), lateMonth),
+      { label: "On stretch pace", tone: "good" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(REAL.goal, 40_000, 42_000), lateMonth),
+      { label: "Behind stretch pace", tone: "warn" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(FACEBOOK_GOAL, 15_200_000, 16_100_000), lateMonth),
+      { label: "On stretch pace", tone: "good" },
+    );
+  });
+
+  it("says Stretch hit once Stretch is reached", () => {
+    assert.deepEqual(
+      paceStatus(siteAt(NASH.goal, 165_000, 170_000), lateMonth),
+      { label: "Stretch hit", tone: "hot" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(REAL.goal, 45_000, 46_000), midMonth),
+      { label: "Stretch hit", tone: "hot" },
+    );
+    assert.deepEqual(
+      paceStatus(siteAt(FACEBOOK_GOAL, 16_000_000, 16_200_000), lateMonth),
+      { label: "Stretch hit", tone: "hot" },
+    );
+  });
+});
 
 describe("bonus math", () => {
   const cases = [
@@ -422,6 +522,8 @@ describe("dashboard API", () => {
       assert.equal(body.sites[0].bonus.earned, 175);
       assert.equal(body.sites[0].bonus.uncappedBonus, 35);
       assert.equal(body.sites[1].bonus.earned, 22);
+      assert.equal(body.sites[0].goal.baseline.views, 135_000);
+      assert.equal(body.sites[1].goal.baseline.views, 35_000);
       assert.equal(body.sites[0].posts[0].title, "Nashville\u2019s Best Hot Chicken & Pie");
       assert.equal(body.sites[0].posts[0].pageviews, 3500);
       assert.equal(body.sites[0].categories[0].name, "Food & Drink");
@@ -603,9 +705,19 @@ describe("dashboard page", () => {
     assert.doesNotMatch(script, /Unique viewers/);
     assert.match(script, /Daily avg pageviews/);
     assert.match(script, /Daily avg views/);
+    assert.match(script, /Baseline \$\{compactViews/);
     assert.match(script, /Target \$\{compactViews/);
     assert.match(script, /Stretch \$\{compactViews/);
     assert.match(script, /Current progress/);
+    assert.match(script, /13_000_000/);
+    assert.match(script, /Behind target pace/);
+    assert.match(script, /On target pace/);
+    assert.match(script, /Behind stretch pace/);
+    assert.match(script, /On stretch pace/);
+    assert.match(script, /Stretch hit/);
+    assert.match(script, /Dotted line: where the bar needs to be today to stay on pace for Target\./);
+    assert.match(script, /data\.monthProgress \* tierPct/);
+    assert.doesNotMatch(script, /On stretch pace[\s\S]{0,80}projectedPageviews >= goal\.stretch/);
     assert.match(script, /isUncategorized/);
     assert.match(script, /visibleCategories/);
     assert.match(script, /views to Target/);
@@ -630,12 +742,16 @@ describe("dashboard page", () => {
     assert.doesNotMatch(script, /bonus|payout|signedMoney|restriction-free|sandbox/i);
     assert.doesNotMatch(css, /font-weight:\s*(?:7|8|9)\d\d/);
     assert.match(css, /font-variant-numeric:\s*tabular-nums/);
+    assert.match(css, /\.tick\.baseline/);
     assert.match(css, /\.tick\.target/);
     assert.match(css, /\.tick\.stretch/);
+    assert.match(css, /--baseline:\s*#3d5a73/);
     assert.match(css, /--target:\s*#6d28d9/);
     assert.match(css, /--stretch:\s*#be185d/);
+    assert.match(css, /\.flag\.baseline/);
     assert.match(css, /\.flag\.target/);
     assert.match(css, /\.flag\.stretch/);
+    assert.match(css, /\.legend \.baseline-key i/);
     assert.doesNotMatch(css, /\.flag::after/);
     assert.doesNotMatch(css, /--stem-x/);
     assert.match(css, /\.legend \.pace-key i \{[^}]*border-left:\s*2px dashed var\(--pace\)/s);
@@ -644,12 +760,12 @@ describe("dashboard page", () => {
     assert.doesNotMatch(script, /--stem-x/);
     assert.match(script, /const pacePct = data\.isCurrent \? data\.monthProgress \* tierPct : null;/);
     assert.doesNotMatch(script, /data\.monthProgress \* stretchPct/);
-    assert.match(script, /On a straight-line pace to Target/);
+    assert.match(script, /Ahead of a straight-line pace to Target/);
     assert.match(script, /Behind a straight-line pace to Target/);
-    assert.match(script, /Target reached, and the month is still open/);
+    assert.match(script, /Target hit, and ahead of a straight-line pace to Stretch/);
+    assert.match(script, /Target hit, and behind a straight-line pace to Stretch/);
     assert.match(script, /site\.goal\.tier1\.views \* data\.monthProgress/);
-    assert.doesNotMatch(script, /straight-line pace to Stretch/);
-    assert.doesNotMatch(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
+    assert.match(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
   });
 
   it("explains the dotted Today pace line only while that marker is shown", () => {
