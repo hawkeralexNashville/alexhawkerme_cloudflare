@@ -2,6 +2,7 @@ const TIMEZONE = "America/Chicago";
 const app = document.querySelector("#app");
 
 const FACEBOOK_GOAL = {
+  baseline: { views: 13_000_000 },
   tier1: { views: 15_000_000 },
   stretch: { views: 16_000_000 },
 };
@@ -348,14 +349,19 @@ function goalCard(site, data) {
   const views = site.stats.pageviews;
   const status = paceStatus(site, data);
   const scale = scaleMax(site);
+  const baselineViews = Number(goal.baseline?.views) || 0;
+  const baselinePct = baselineViews ? (baselineViews / scale) * 100 : null;
   const tierPct = (goal.tier1.views / scale) * 100;
   const stretchPct = (goal.stretch.views / scale) * 100;
   const fillPct = Math.min(100, (views / scale) * 100);
-  const pacePct = data.isCurrent ? data.monthProgress * stretchPct : null;
+  const pacePct = data.isCurrent ? data.monthProgress * tierPct : null;
   const goldAt = fillPct > stretchPct ? `${(stretchPct / Math.max(fillPct, 0.01)) * 100}%` : "100%";
 
   const track = el("div", { class: "track" }, [
     el("div", { class: "fill", "data-width": `${fillPct}%`, style: `--gold-at:${goldAt}` }),
+    baselinePct != null
+      ? el("span", { class: "tick baseline", style: `left:${baselinePct}%`, title: markerLabel(goal.baseline, "Baseline") })
+      : null,
     el("span", { class: "tick target", style: `left:${tierPct}%`, title: markerLabel(goal.tier1, "Target") }),
     el("span", { class: "tick stretch", style: `left:${stretchPct}%`, title: markerLabel(goal.stretch, "Stretch") }),
   ]);
@@ -368,6 +374,7 @@ function goalCard(site, data) {
   }
   const meterScale = el("div", {
     class: "meter-scale",
+    "data-baseline-pct": baselinePct == null ? "" : String(baselinePct),
     "data-target-pct": String(tierPct),
     "data-stretch-pct": String(stretchPct),
   }, [
@@ -376,6 +383,7 @@ function goalCard(site, data) {
     ]),
     track,
     el("div", { class: "flag-row below" }, [
+      baselineViews ? markerFlag("baseline", `Baseline ${compactViews(baselineViews)}`) : null,
       markerFlag("stretch", `Stretch ${compactViews(goal.stretch.views)}`),
     ]),
   ]);
@@ -401,6 +409,9 @@ function goalCard(site, data) {
     el("div", { class: "meter", role: "img", "aria-label": meterLabel(site, data, status) }, [
       meterScale,
       legend(goal, data, pacePct),
+      pacePct != null
+        ? el("p", { class: "fine pace-note", text: "Dotted line: where the bar needs to be today to stay on pace for Target." })
+        : null,
     ]),
     el("p", { class: "need", text: needLine(site) }),
     el("p", { class: "fine", text: paceLine(site, data) }),
@@ -428,6 +439,7 @@ function layoutMeterFlags() {
 
 function layoutMeterFlag(meter) {
   const track = meter.querySelector(".track");
+  const baseline = meter.querySelector(".flag.baseline");
   const target = meter.querySelector(".flag.target");
   const stretch = meter.querySelector(".flag.stretch");
   if (!track || !target || !stretch) return;
@@ -435,8 +447,26 @@ function layoutMeterFlag(meter) {
   if (!width) return;
   const targetX = (Number(meter.dataset.targetPct) / 100) * width;
   const stretchX = (Number(meter.dataset.stretchPct) / 100) * width;
+  if (baseline && meter.dataset.baselinePct) {
+    const baselineX = (Number(meter.dataset.baselinePct) / 100) * width;
+    placeFlag(baseline, baselineX, width, "before");
+  }
   placeFlag(target, targetX, width, "before");
   placeFlag(stretch, stretchX, width, "after");
+  keepBelowFlagsApart(baseline, stretch, width);
+}
+
+function keepBelowFlagsApart(baseline, stretch, width) {
+  if (!baseline || !stretch) return;
+  const gap = 8;
+  const baselineRight = baseline.offsetLeft + baseline.offsetWidth;
+  if (baselineRight + gap <= stretch.offsetLeft) return;
+  const maxStretchLeft = Math.max(0, width - stretch.offsetWidth);
+  const stretchLeft = Math.min(maxStretchLeft, baselineRight + gap);
+  stretch.style.left = `${stretchLeft}px`;
+  if (baseline.offsetLeft + baseline.offsetWidth + gap > stretch.offsetLeft) {
+    baseline.style.left = `${Math.max(0, stretch.offsetLeft - gap - baseline.offsetWidth)}px`;
+  }
 }
 
 function placeFlag(flag, tickX, width, side) {
@@ -453,6 +483,9 @@ function placeFlag(flag, tickX, width, side) {
 function legend(goal, data, pacePct) {
   const items = [
     el("span", { class: "progress-key" }, [el("i"), "Current progress"]),
+    goal.baseline?.views
+      ? el("span", { class: "baseline-key" }, [el("i"), markerLabel(goal.baseline, "Baseline")])
+      : null,
     el("span", { class: "target-key" }, [el("i"), markerLabel(goal.tier1, "Target")]),
     el("span", { class: "stretch-key" }, [el("i"), markerLabel(goal.stretch, "Stretch")]),
   ];
@@ -1196,12 +1229,24 @@ function scaleMax(site) {
 function paceStatus(site, data) {
   const views = site.stats.pageviews;
   const goal = site.goal;
+  const progress = Math.min(1, Math.max(0, Number(data.monthProgress) || 0));
   if (views >= goal.stretch.views) return { label: "Stretch hit", tone: "hot" };
-  if (views >= goal.tier1.views) return { label: "Target hit", tone: "good" };
-  if (!data.isCurrent) return { label: "Month closed", tone: "quiet" };
-  if (site.projectedPageviews >= goal.stretch.views) return { label: "On stretch pace", tone: "good" };
-  if (site.projectedPageviews >= goal.tier1.views) return { label: "On target pace", tone: "good" };
-  return { label: "Behind pace", tone: "warn" };
+  if (!data.isCurrent) {
+    if (views >= goal.tier1.views) return { label: "Target hit", tone: "good" };
+    return { label: "Month closed", tone: "quiet" };
+  }
+  if (views >= goal.tier1.views) {
+    const stretchLine = goal.stretch.views * progress;
+    if (site.projectedPageviews >= goal.stretch.views || views >= stretchLine) {
+      return { label: "On stretch pace", tone: "good" };
+    }
+    return { label: "Behind stretch pace", tone: "warn" };
+  }
+  const targetLine = goal.tier1.views * progress;
+  if (site.projectedPageviews >= goal.tier1.views || views >= targetLine) {
+    return { label: "On target pace", tone: "good" };
+  }
+  return { label: "Behind target pace", tone: "warn" };
 }
 
 function milestoneProgress(site) {
@@ -1239,14 +1284,26 @@ function paceLine(site, data) {
   if (!data.isCurrent) return `${data.label} is closed. ${formatInt(site.stats.pageviews)} is the final total.`;
   if (data.early) return `It’s early in the month, so this pace will swing as the days fill in. ${projected}.`;
   if (site.stats.pageviews >= site.goal.stretch.views) return `Past Stretch, and the month is still open. ${projected}.`;
-  const line = site.goal.stretch.views * data.monthProgress;
-  if (site.stats.pageviews >= line) return `Ahead of a straight-line pace to Stretch. ${projected}.`;
-  return `Behind a straight-line pace to Stretch. ${projected}.`;
+  if (site.stats.pageviews >= site.goal.tier1.views) {
+    const stretchLine = site.goal.stretch.views * data.monthProgress;
+    if (site.stats.pageviews >= stretchLine || site.projectedPageviews >= site.goal.stretch.views) {
+      return `Target hit, and ahead of a straight-line pace to Stretch. ${projected}.`;
+    }
+    return `Target hit, and behind a straight-line pace to Stretch. ${projected}.`;
+  }
+  const targetLine = site.goal.tier1.views * data.monthProgress;
+  if (site.stats.pageviews >= targetLine || site.projectedPageviews >= site.goal.tier1.views) {
+    return `Ahead of a straight-line pace to Target. ${projected}.`;
+  }
+  return `Behind a straight-line pace to Target. ${projected}.`;
 }
 
 function meterLabel(site, data, status) {
   const noun = site.chartNoun || "pageviews";
-  return `${site.name} in ${data.label}: ${formatInt(site.stats.pageviews)} ${noun}, ${status.label}. Target is ${compactViews(site.goal.tier1.views)}. Stretch is ${compactViews(site.goal.stretch.views)}.`;
+  const baseline = site.goal.baseline?.views
+    ? ` Baseline is ${compactViews(site.goal.baseline.views)}.`
+    : "";
+  return `${site.name} in ${data.label}: ${formatInt(site.stats.pageviews)} ${noun}, ${status.label}.${baseline} Target is ${compactViews(site.goal.tier1.views)}. Stretch is ${compactViews(site.goal.stretch.views)}.`;
 }
 
 function markerLabel(step, name) {

@@ -35,6 +35,7 @@ export const SITES = [
     origin: "https://nashvilletodo.com",
     websiteId: "592e7d83-2bd9-4187-85a3-cadf8cd46973",
     goal: {
+      baseline: { views: 135_000 },
       tier1: { views: 150_000, bonus: 65 },
       stretch: { views: 165_000, bonus: 140 },
       overage: { views: 1_000, bonus: 5 },
@@ -46,6 +47,7 @@ export const SITES = [
     origin: "https://realtennesseelife.com",
     websiteId: "6a9def7a-9963-4772-9557-d241a509bd12",
     goal: {
+      baseline: { views: 35_000 },
       tier1: { views: 40_000, bonus: 10 },
       stretch: { views: 45_000, bonus: 20 },
       overage: { views: 1_000, bonus: 2 },
@@ -54,6 +56,7 @@ export const SITES = [
 ];
 
 export const FACEBOOK_GOAL = {
+  baseline: { views: 13_000_000 },
   tier1: { views: 15_000_000, bonus: 50 },
   stretch: { views: 16_000_000, bonus: 100 },
   overage: { views: 1_000_000, bonus: 50 },
@@ -174,6 +177,28 @@ export function bonusFor(views, goal) {
   }
   if (safe >= goal.tier1.views) return goal.tier1.bonus;
   return 0;
+}
+
+export function paceStatus(site, data) {
+  const views = Math.max(0, Math.round(num(site?.stats?.pageviews ?? site?.pageviews)));
+  const projected = Math.max(0, Math.round(num(site?.projectedPageviews)));
+  const target = Number(site?.goal?.tier1?.views) || 0;
+  const stretch = Number(site?.goal?.stretch?.views) || 0;
+  const progress = Math.min(1, Math.max(0, Number(data?.monthProgress) || 0));
+
+  if (stretch > 0 && views >= stretch) return { label: "Stretch hit", tone: "hot" };
+  if (!data?.isCurrent) {
+    if (target > 0 && views >= target) return { label: "Target hit", tone: "good" };
+    return { label: "Month closed", tone: "quiet" };
+  }
+  if (target > 0 && views >= target) {
+    const stretchLine = stretch * progress;
+    if (projected >= stretch || views >= stretchLine) return { label: "On stretch pace", tone: "good" };
+    return { label: "Behind stretch pace", tone: "warn" };
+  }
+  const targetLine = target * progress;
+  if (projected >= target || views >= targetLine) return { label: "On target pace", tone: "good" };
+  return { label: "Behind target pace", tone: "warn" };
 }
 
 export function describeBonus(views, goal) {

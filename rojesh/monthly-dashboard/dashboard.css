@@ -17,6 +17,9 @@
   --gold: #e2a312;
   --gold-deep: #8a5b00;
   --gold-soft: #fff6df;
+  --baseline: #3d5a73;
+  --baseline-deep: #2c4458;
+  --baseline-soft: #e7eef4;
   --target: #6d28d9;
   --target-deep: #5b21b6;
   --target-soft: #f3e8ff;
@@ -538,6 +541,12 @@ select,
   bottom: auto;
 }
 
+.flag.baseline {
+  background: var(--baseline-soft);
+  color: var(--baseline-deep);
+  border: 1.5px solid var(--baseline);
+}
+
 .flag.target {
   background: var(--target-soft);
   color: var(--target-deep);
@@ -580,6 +589,7 @@ select,
   border-radius: 99px;
 }
 
+.tick.baseline { background: var(--baseline); }
 .tick.target { background: var(--target); }
 .tick.stretch { background: var(--stretch); }
 
@@ -609,6 +619,14 @@ select,
   border-radius: 50%;
   background: var(--site, var(--ink));
   vertical-align: 0.05rem;
+}
+
+.legend .baseline-key i {
+  width: 0.22rem;
+  height: 0.85rem;
+  border-radius: 99px;
+  background: var(--baseline);
+  vertical-align: -0.12rem;
 }
 
 .legend .target-key i {
@@ -647,6 +665,10 @@ select,
 }
 
 .need + .fine { margin-top: 0.25rem; }
+
+.pace-note {
+  margin-top: 0.4rem;
+}
 
 .chart-card {
   position: relative;
