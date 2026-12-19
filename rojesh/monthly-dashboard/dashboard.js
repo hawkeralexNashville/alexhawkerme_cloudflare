@@ -462,7 +462,15 @@ function legend(goal, data, pacePct) {
       `Today · ${Math.round(data.monthProgress * 100)}% of ${data.label.split(" ")[0]}`,
     ]));
   }
-  return el("div", { class: "legend" }, items);
+  const keys = el("div", { class: "legend" }, items);
+  if (pacePct == null) return keys;
+  return el("div", { class: "legend-block" }, [
+    keys,
+    el("p", {
+      class: "fine pace-note",
+      text: "Dotted line: where the bar needs to be today to stay on pace for Target.",
+    }),
+  ]);
 }
 
 function chartCard(site, data) {

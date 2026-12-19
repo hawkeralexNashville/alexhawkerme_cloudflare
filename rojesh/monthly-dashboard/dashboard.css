@@ -637,6 +637,14 @@ select,
   vertical-align: -0.12rem;
 }
 
+.legend-block .pace-note {
+  margin: 0.35rem 0 0;
+  color: var(--muted);
+  font-size: 0.84rem;
+  font-weight: 400;
+  line-height: 1.45;
+}
+
 .need {
   margin: 0.75rem 0 0;
   font-size: 1rem;
