@@ -14,5 +14,13 @@
   },
   // Pull-request builds run `wrangler preview`, which will not start unless
   // this block exists. Assets and the password gate stay at the top level.
-  "previews": {}
+  "previews": {},
+  // Facebook CSV uploads persist in this namespace. Keep the binding here
+  // so Cloudflare Workers Builds deploys stay in sync with the dashboard.
+  "kv_namespaces": [
+    {
+      "binding": "DASHBOARD_KV",
+      "id": "ad844f91180948149bc137be115635a6"
+    }
+  ]
 }

@@ -5,6 +5,12 @@ import "./test-polyfill.mjs";
 import worker from "./worker.js";
 import { buildSnapshot, headlineFromTitle } from "../scripts/import-facebook-csv.mjs";
 import {
+  buildSnapshot as buildSharedSnapshot,
+  chicagoDisplay,
+  classifyTopic,
+  dominantMonth,
+} from "./facebook-csv.js";
+import {
   FACEBOOK_GOAL,
   SITES,
   assembleDashboard,
@@ -595,12 +601,19 @@ describe("worker gate", () => {
     assert.equal(anonymous.status, 401);
     assert.equal((await anonymous.json()).code, "UNAUTHENTICATED");
 
-    const method = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", { method: "POST" }), env);
+    const anonymousPost = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", { method: "POST" }), env);
+    assert.equal(anonymousPost.status, 401);
+    assert.equal((await anonymousPost.json()).code, "UNAUTHENTICATED");
+
+    const cookie = await signIn(env);
+    const method = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", {
+      method: "POST",
+      headers: { Cookie: cookie },
+    }), env);
     assert.equal(method.status, 405);
     assert.equal((await method.json()).code, "METHOD_NOT_ALLOWED");
     assert.match(method.headers.get("Content-Type"), /application\/json/);
 
-    const cookie = await signIn(env);
     const missing = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/dashboard", {
       headers: { Cookie: cookie },
     }), env);
@@ -718,6 +731,12 @@ describe("dashboard page", () => {
     assert.match(script, /Blogs \(Live · Umami\)/);
     assert.match(script, /No Facebook upload yet for this month/);
     assert.match(script, /manual upload/);
+    assert.match(script, /Upload CSV/);
+    assert.match(script, /Uploading\.\.\./);
+    assert.match(script, /\/rojesh\/api\/facebook\?month=/);
+    assert.match(script, /\/rojesh\/api\/facebook-upload/);
+    assert.match(css, /\.fb-upload/);
+    assert.match(css, /\.fb-toast/);
     assert.match(script, /Google Analytics and Meta/);
     assert.doesNotMatch(script, /Rojesh|ROJESH/);
     assert.doesNotMatch(script, /bonus|payout|signedMoney|restriction-free|sandbox/i);
@@ -739,6 +758,32 @@ describe("dashboard page", () => {
     assert.match(script, /layoutMeterFlags/);
     assert.match(script, /placeFlag/);
     assert.doesNotMatch(script, /--stem-x/);
+    assert.match(script, /const pacePct = data\.isCurrent \? data\.monthProgress \* tierPct : null;/);
+    assert.doesNotMatch(script, /data\.monthProgress \* stretchPct/);
+    assert.match(script, /Ahead of a straight-line pace to Target/);
+    assert.match(script, /Behind a straight-line pace to Target/);
+    assert.match(script, /Target hit, and ahead of a straight-line pace to Stretch/);
+    assert.match(script, /Target hit, and behind a straight-line pace to Stretch/);
+    assert.match(script, /site\.goal\.tier1\.views \* data\.monthProgress/);
+    assert.match(script, /site\.goal\.stretch\.views \* data\.monthProgress/);
+  });
+
+  it("explains the dotted Today pace line only while that marker is shown", () => {
+    const script = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.js", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.css", import.meta.url), "utf8");
+    const html = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
+    const note = "Dotted line: where the bar needs to be today to stay on pace for Target.";
+    assert.match(script, new RegExp(note.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(script, /if \(pacePct == null\) return keys;/);
+    assert.match(script, /class: "fine pace-note"/);
+    assert.match(script, /class: "legend-block"/);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*font-size:\s*0\.84rem/s);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*font-weight:\s*400/s);
+    assert.match(css, /\.legend-block \.pace-note \{[^}]*color:\s*var\(--muted\)/s);
+    assert.doesNotMatch(script, /bonus|payout|signedMoney/i);
+    assert.doesNotMatch(css, /bonus|payout|\$/i);
+    assert.doesNotMatch(html, /bonus|payout|\$/i);
+    assert.equal(note.includes("$"), false);
   });
 });
 
@@ -800,6 +845,193 @@ describe("facebook snapshot", () => {
     assert.equal(encoded.includes("monetization"), false);
     assert.equal(encoded.includes("Stars"), false);
     assert.equal(headlineFromTitle("After 16 years, the U.S. Senate passed it."), "After 16 years, the U.S. Senate passed it.");
+    assert.equal(built.summary.viewers, undefined);
+    assert.equal(built.topPosts[0].viewers, undefined);
+    assert.equal(built.topics.some((topic) => /uncategorized/i.test(topic.name) || /uncategorized/i.test(topic.slug)), false);
+  });
+});
+
+describe("facebook csv parser", () => {
+  const csv = [
+    "Post ID,Title,Publish time,Permalink,Post type,Views,Viewers,Interactions,Reactions,Comments,Shares,Saves,Net follows,Approximate earnings (USD)",
+    "1,\"Snow on the Smokies.\",12/03/2026 08:00,https://www.facebook.com/realtennessee/posts/1,Photo,\"1,200\",800,10,8,1,1,0,1,12.50",
+    "2,\"Hello neighbors.\",11/28/2026 09:15,https://www.facebook.com/realtennessee/posts/2,Text,80,70,4,3,0,1,0,0,0.03",
+    "3,\"Dolly Parton sings Jolene.\",12/04/2026 10:00,https://www.facebook.com/realtennessee/posts/3,Reel,400,300,6,5,1,0,0,2,1.00",
+  ].join("\n");
+
+  it("parses Meta exports, picks the dominant month, and stamps Central Time", () => {
+    assert.equal(dominantMonth(["2026-11", "2026-12", "2026-12"]), "2026-12");
+    assert.equal(classifyTopic("A quiet Tuesday note.").name, "Community");
+    const built = buildSharedSnapshot(csv, { now: new Date("2026-12-18T16:53:00.000Z") });
+    assert.equal(built.month, "2026-12");
+    assert.equal(built.summary.postCount, 2);
+    assert.equal(built.summary.views, 1600);
+    assert.equal(built.updatedAt, "2026-12-18T10:53:00-06:00");
+    assert.equal(built.lastUpdated, built.updatedAt);
+    assert.equal(built.lastUpdatedDisplay, chicagoDisplay(built.updatedAt));
+    assert.match(built.lastUpdatedDisplay, /Dec 18, 2026 · 10:53 AM/);
+    assert.equal(built.summary.viewers, undefined);
+    assert.equal(JSON.stringify(built).includes("viewers"), false);
+    assert.equal(JSON.stringify(built).includes("12.50"), false);
+    assert.equal(built.topics.some((topic) => /uncategorized/i.test(topic.name)), false);
+    assert.equal(built.topics.some((topic) => topic.name === "Weather & Outdoors"), true);
+    assert.equal(built.topics.some((topic) => topic.name === "Music & Culture"), true);
+
+    const november = buildSharedSnapshot(csv, { month: "2026-11", updatedAt: "2026-12-18T10:53:00-06:00" });
+    assert.equal(november.month, "2026-11");
+    assert.equal(november.summary.postCount, 1);
+    assert.equal(november.summary.views, 80);
+  });
+});
+
+describe("facebook snapshot API", () => {
+  const csv = [
+    "Post ID,Title,Publish time,Permalink,Post type,Views,Viewers,Interactions,Reactions,Comments,Shares,Saves,Net follows,Approximate earnings (USD),Content monetization (USD)",
+    "1,\"Snow on the Smokies.\",12/03/2026 08:00,https://www.facebook.com/realtennessee/posts/1,Photo,\"1,200\",800,10,8,1,1,0,1,12.50,9.25",
+    "2,\"Show off your best pictures of Tennessee!\",12/04/2026 09:00,https://www.facebook.com/realtennessee/posts/2,Text,80,70,4,3,0,1,0,0,0.03,0.03",
+  ].join("\n");
+
+  it("requires the rojesh cookie for Facebook reads and uploads", async () => {
+    const env = { ROJESH_PASSWORD: "secret-pass", ASSETS: facebookAssets() };
+    const read = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook?month=2026-12"), env);
+    assert.equal(read.status, 401);
+    assert.equal((await read.json()).code, "UNAUTHENTICATED");
+
+    const upload = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: { Origin: "https://alexhawker.me", "Content-Type": "text/csv" },
+      body: csv,
+    }), env);
+    assert.equal(upload.status, 401);
+    assert.equal((await upload.json()).code, "UNAUTHENTICATED");
+  });
+
+  it("returns a KV snapshot when present and otherwise falls back to the static file", async () => {
+    const kv = mockKv({
+      "facebook:2026-12": JSON.stringify({
+        month: "2026-12",
+        updatedAt: "2026-12-19T08:00:00-06:00",
+        lastUpdated: "2026-12-19T08:00:00-06:00",
+        summary: { views: 42, postCount: 3 },
+        topics: [{ name: "Weather & Outdoors", slug: "weather" }],
+      }),
+    });
+    const env = {
+      ROJESH_PASSWORD: "secret-pass",
+      DASHBOARD_KV: kv,
+      ASSETS: facebookAssets(),
+    };
+    const cookie = await signIn(env);
+
+    const hit = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook?month=2026-12", {
+      headers: { Cookie: cookie },
+    }), env);
+    assert.equal(hit.status, 200);
+    assert.equal(hit.headers.get("Cache-Control"), "no-store");
+    assert.equal(hit.headers.get("X-Storage-Configured"), "true");
+    const stored = await hit.json();
+    assert.equal(stored.summary.views, 42);
+    assert.equal(stored.storageConfigured, true);
+
+    const fallbackEnv = {
+      ROJESH_PASSWORD: "secret-pass",
+      ASSETS: facebookAssets(),
+    };
+    const fallbackCookie = await signIn(fallbackEnv);
+    const fallback = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook?month=2026-12", {
+      headers: { Cookie: fallbackCookie },
+    }), fallbackEnv);
+    assert.equal(fallback.status, 200);
+    assert.equal(fallback.headers.get("Cache-Control"), "no-store");
+    assert.equal(fallback.headers.get("X-Storage-Configured"), "false");
+    const body = await fallback.json();
+    assert.equal(body.month, "2026-12");
+    assert.equal(body.summary.views, 10);
+    assert.equal(body.storageConfigured, false);
+
+    const missing = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook?month=2026-11", {
+      headers: { Cookie: fallbackCookie },
+    }), fallbackEnv);
+    assert.equal(missing.status, 404);
+    assert.equal((await missing.json()).code, "NOT_FOUND");
+  });
+
+  it("rejects uploads until DASHBOARD_KV is bound, then saves a clean snapshot", async () => {
+    const unbound = {
+      ROJESH_PASSWORD: "secret-pass",
+      ASSETS: facebookAssets(),
+    };
+    const unboundCookie = await signIn(unbound);
+    const blocked = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: {
+        Cookie: unboundCookie,
+        Origin: "https://alexhawker.me",
+        "Content-Type": "text/csv",
+      },
+      body: csv,
+    }), unbound);
+    assert.equal(blocked.status, 503);
+    const blockedBody = await blocked.json();
+    assert.equal(blockedBody.code, "KV_NOT_CONFIGURED");
+    assert.match(blockedBody.error, /DASHBOARD_KV/);
+    assert.equal(blockedBody.storageConfigured, false);
+
+    const kv = mockKv();
+    const env = {
+      ROJESH_PASSWORD: "secret-pass",
+      DASHBOARD_KV: kv,
+      ASSETS: facebookAssets(),
+    };
+    const cookie = await signIn(env);
+    const saved = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://alexhawker.me",
+        "Content-Type": "text/csv",
+      },
+      body: csv,
+    }), env);
+    assert.equal(saved.status, 200);
+    const snapshot = await saved.json();
+    assert.equal(snapshot.month, "2026-12");
+    assert.equal(snapshot.summary.postCount, 2);
+    assert.equal(snapshot.summary.views, 1280);
+    assert.equal(snapshot.summary.viewers, undefined);
+    assert.equal(snapshot.storageConfigured, true);
+    assert.equal(JSON.stringify(snapshot).includes("viewers"), false);
+    assert.equal(JSON.stringify(snapshot).includes("12.50"), false);
+    assert.equal(snapshot.topics.some((topic) => /uncategorized/i.test(topic.name) || /uncategorized/i.test(topic.slug)), false);
+    assert.ok(kv.store.has("facebook:2026-12"));
+    const stored = JSON.parse(kv.store.get("facebook:2026-12"));
+    assert.equal(stored.summary.views, 1280);
+    assert.equal(stored.summary.viewers, undefined);
+    assert.equal(stored.topics.some((topic) => /uncategorized/i.test(topic.name)), false);
+
+    const form = new FormData();
+    form.append("file", new Blob([csv], { type: "text/csv" }), "export.csv");
+    const multipart = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://alexhawker.me",
+      },
+      body: form,
+    }), env);
+    assert.equal(multipart.status, 200);
+    assert.equal((await multipart.json()).summary.postCount, 2);
+
+    const crossOrigin = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://evil.example",
+        "Content-Type": "text/csv",
+      },
+      body: csv,
+    }), env);
+    assert.equal(crossOrigin.status, 403);
   });
 });
 
@@ -1076,6 +1308,41 @@ function installCache() {
 function assets() {
   return {
     fetch: async () => new Response("asset", { status: 200, headers: { "Content-Type": "text/html" } }),
+  };
+}
+
+function facebookAssets() {
+  return {
+    fetch: async (request) => {
+      const url = new URL(typeof request === "string" ? request : request.url);
+      if (url.pathname === "/rojesh/monthly-dashboard/data/facebook-2026-12.json") {
+        return new Response(JSON.stringify({
+          month: "2026-12",
+          updatedAt: "2026-12-18T10:53:00-06:00",
+          summary: { views: 10, postCount: 1 },
+          topics: [{ name: "Community", slug: "community" }],
+        }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("missing", { status: 404, headers: { "Content-Type": "text/plain" } });
+    },
+  };
+}
+
+function mockKv(initial = {}) {
+  const store = new Map(Object.entries(initial));
+  return {
+    store,
+    async get(key, type) {
+      if (!store.has(key)) return null;
+      const value = store.get(key);
+      return type === "json" ? JSON.parse(value) : value;
+    },
+    async put(key, value) {
+      store.set(key, String(value));
+    },
   };
 }
 

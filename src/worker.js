@@ -6,11 +6,12 @@
  * sets run_worker_first for /rojesh and /rojesh/*, so this module always
  * runs before those files can be returned. The password is the Worker
  * secret ROJESH_PASSWORD. When that secret is missing, the section stays
- * closed. /rojesh/api/dashboard also requires that cookie, then reads
- * UMAMI_API_KEY.
+ * closed. /rojesh/api/* also requires that cookie. Dashboard reads
+ * UMAMI_API_KEY. Facebook uploads write the optional DASHBOARD_KV binding.
  */
 
 import { handleDashboardRequest, privateJson } from "./dashboard.js";
+import { handleFacebookGet, handleFacebookUpload } from "./facebook-api.js";
 
 const COOKIE_NAME = "rojesh_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -63,8 +64,8 @@ async function handleProtected(request, env, url) {
     });
   }
 
-  if (isDashboardApi(url.pathname)) {
-    return handleDashboardGate(request, env, secret);
+  if (isRojeshApi(url.pathname)) {
+    return handleRojeshApi(request, env, secret, url);
   }
 
   if (request.method === "POST" && url.pathname === "/rojesh/logout") {
@@ -178,22 +179,41 @@ function dashboardAlias(url) {
   return `/rojesh/monthly-dashboard/${url.search}`;
 }
 
-function isDashboardApi(pathname) {
-  return pathname === "/rojesh/api/dashboard" || pathname === "/rojesh/api/dashboard/";
+function isRojeshApi(pathname) {
+  return pathname === "/rojesh/api" || pathname.startsWith("/rojesh/api/");
 }
 
-async function handleDashboardGate(request, env, secret) {
+function apiPath(pathname) {
+  return pathname.endsWith("/") && pathname !== "/rojesh/api/" ? pathname.slice(0, -1) : pathname;
+}
+
+async function handleRojeshApi(request, env, secret, url) {
+  const token = readCookie(request.headers.get("Cookie"), COOKIE_NAME);
+  if (!(await sessionIsValid(token, secret))) {
+    return privateJson({ error: "Sign in required", code: "UNAUTHENTICATED" }, 401);
+  }
+
+  const path = apiPath(url.pathname);
+  if (path === "/rojesh/api/dashboard") {
+    return handleDashboardGate(request, env);
+  }
+  if (path === "/rojesh/api/facebook") {
+    return handleFacebookGate(request, env);
+  }
+  if (path === "/rojesh/api/facebook-upload") {
+    return handleFacebookUploadGate(request, env);
+  }
+
+  return privateJson({ error: "Not found", code: "NOT_FOUND" }, 404);
+}
+
+async function handleDashboardGate(request, env) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return privateJson(
       { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
       405,
       { Allow: "GET, HEAD" },
     );
-  }
-
-  const token = readCookie(request.headers.get("Cookie"), COOKIE_NAME);
-  if (!(await sessionIsValid(token, secret))) {
-    return privateJson({ error: "Sign in required", code: "UNAUTHENTICATED" }, 401);
   }
 
   try {
@@ -206,6 +226,55 @@ async function handleDashboardGate(request, env, secret) {
   } catch {
     return privateJson(
       { error: "The dashboard could not be built.", code: "DASHBOARD_FAILED" },
+      500,
+    );
+  }
+}
+
+async function handleFacebookGate(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return privateJson(
+      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
+      405,
+      { Allow: "GET, HEAD" },
+    );
+  }
+
+  try {
+    const response = await handleFacebookGet(request, env);
+    if (request.method === "HEAD") {
+      await response.body?.cancel?.();
+      return new Response(null, { status: response.status, headers: response.headers });
+    }
+    return response;
+  } catch {
+    return privateJson(
+      { error: "The Facebook snapshot could not be loaded.", code: "FACEBOOK_FAILED" },
+      500,
+    );
+  }
+}
+
+async function handleFacebookUploadGate(request, env) {
+  if (request.method !== "POST") {
+    return privateJson(
+      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
+      405,
+      { Allow: "POST" },
+    );
+  }
+  if (!originAllowed(request)) {
+    return privateJson(
+      { error: "This upload did not come from this site.", code: "BAD_ORIGIN" },
+      403,
+    );
+  }
+
+  try {
+    return await handleFacebookUpload(request, env);
+  } catch {
+    return privateJson(
+      { error: "The Facebook CSV could not be uploaded.", code: "UPLOAD_FAILED" },
       500,
     );
   }
