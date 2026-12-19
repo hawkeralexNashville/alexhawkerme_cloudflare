@@ -242,15 +242,31 @@ a {
 .tile.realtn .tile-value { color: var(--tn-deep); }
 .tile.facebook .tile-value { color: var(--fb-deep); }
 
+.fb-banner-wrap {
+  margin-top: 1.2rem;
+}
+
 .fb-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  margin-top: 1.2rem;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
   padding: 0.9rem 1.05rem;
   border-radius: 16px;
   background: linear-gradient(100deg, #2f49d8, #6366f1 70%, #0ea5e9);
   color: white;
   box-shadow: 0 12px 30px rgba(53, 86, 232, 0.22);
+}
+
+.fb-banner.drop-target {
+  outline: 2px dashed rgba(255, 255, 255, 0.85);
+  outline-offset: 3px;
+}
+
+.fb-banner-copy {
+  min-width: 0;
+  flex: 1 1 16rem;
 }
 
 .fb-banner strong {
@@ -260,11 +276,84 @@ a {
   line-height: 1.35;
 }
 
+.fb-banner-help {
+  margin: 0.25rem 0 0;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+
 .fb-banner.missing {
   background: var(--fb-soft);
   color: var(--fb-deep);
   box-shadow: none;
   border: 1px solid #d9e0ff;
+}
+
+.fb-banner.missing .fb-banner-help {
+  color: var(--fb-deep);
+}
+
+.fb-banner.missing.drop-target {
+  outline-color: var(--fb);
+}
+
+.fb-upload-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.fb-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.fb-upload {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.95rem;
+  border: 0;
+  border-radius: 12px;
+  background: white;
+  color: var(--fb-deep);
+  font-weight: 600;
+}
+
+.fb-banner.missing .fb-upload {
+  background: var(--fb);
+  color: white;
+}
+
+.fb-upload:hover {
+  filter: brightness(0.97);
+}
+
+.fb-upload[disabled] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.fb-toast,
+.fb-upload-error {
+  margin-top: 0.65rem;
+  padding: 0.75rem 0.9rem;
+  border-radius: 14px;
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.fb-toast {
+  background: var(--good-soft);
+  color: var(--good);
+}
+
+.fb-upload-error {
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .switchbar {
@@ -1075,6 +1164,8 @@ code {
   .figure { font-size: 2.15rem; }
   .month-controls { max-width: none; margin-left: 0; }
   .fb-banner strong { font-size: 0.92rem; }
+  .fb-upload { width: 100%; }
+  .fb-upload-controls { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

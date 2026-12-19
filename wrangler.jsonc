@@ -14,5 +14,8 @@
   },
   // Pull-request builds run `wrangler preview`, which will not start unless
   // this block exists. Assets and the password gate stay at the top level.
-  "previews": {}
+  "previews": {},
+  // DASHBOARD_KV is optional. Create the namespace in the Cloudflare
+  // dashboard and bind it as DASHBOARD_KV. Do not put a placeholder id
+  // here: Workers Builds must keep deploying before that namespace exists.
 }
