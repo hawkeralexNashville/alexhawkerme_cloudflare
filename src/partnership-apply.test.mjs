@@ -26,6 +26,7 @@ describe("partnership apply API", () => {
     assert.equal(response.headers.get("Cache-Control"), "no-store");
     const body = await response.json();
     assert.equal(body.ok, true);
+    assert.equal(body.notified, false);
     assert.match(body.id, /^[0-9a-f]{8}$/);
 
     const keys = [...kv.store.keys()];
@@ -97,6 +98,120 @@ describe("partnership apply API", () => {
     const response = await handlePartnershipApply(applyRequest(VALID), {});
     assert.equal(response.status, 503);
     assert.equal((await response.json()).code, "KV_NOT_CONFIGURED");
+  });
+
+  it("forwards a saved application to a Formspree endpoint", async () => {
+    const kv = mockKv();
+    const now = new Date("2026-12-21T15:47:00.000Z");
+    const endpoint = "https://formspree.io/f/testhash";
+    const calls = [];
+    const fetchImpl = async (url, init) => {
+      calls.push({ url, init });
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+
+    const response = await handlePartnershipApply(
+      applyRequest(VALID),
+      { DASHBOARD_KV: kv, FORMSPREE_ENDPOINT: endpoint },
+      now,
+      fetchImpl,
+    );
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.notified, true);
+    assert.match(body.id, /^[0-9a-f]{8}$/);
+    assert.equal(kv.store.size, 1);
+
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, endpoint);
+    assert.equal(calls[0].init.method, "POST");
+    assert.equal(calls[0].init.headers["Content-Type"], "application/json");
+    assert.equal(calls[0].init.headers.Accept, "application/json");
+    assert.equal(typeof calls[0].init.signal?.aborted, "boolean");
+
+    const payload = JSON.parse(calls[0].init.body);
+    assert.equal(payload._subject, `New Publishing Partnership Application: ${VALID.name}`);
+    assert.equal(payload._replyto, VALID.email);
+    assert.equal(payload.applicationId, body.id);
+    assert.equal(payload.submittedAt, "2026-12-21T15:47:00.000Z");
+    assert.equal(payload.name, VALID.name);
+    assert.equal(payload.email, VALID.email);
+    assert.equal(payload.pages, VALID.pages);
+    assert.equal(payload.followers, VALID.followers);
+    assert.equal(payload.monetizationStatus, VALID.monetization);
+    assert.equal(payload.monthlyEarnings, VALID.earnings);
+    assert.equal(payload.website, VALID.website);
+    assert.equal(payload.about, VALID.about);
+  });
+
+  it("skips Formspree when the endpoint is unset or not a Formspree URL", async () => {
+    const now = new Date("2026-12-21T15:47:00.000Z");
+    const cases = [
+      {},
+      { FORMSPREE_ENDPOINT: "" },
+      { FORMSPREE_ENDPOINT: "   " },
+      { FORMSPREE_ENDPOINT: "https://example.com/f/testhash" },
+      { FORMSPREE_ENDPOINT: "http://formspree.io/f/testhash" },
+      { FORMSPREE_ENDPOINT: "https://formspree.io/testhash" },
+    ];
+
+    for (const extra of cases) {
+      const kv = mockKv();
+      let called = 0;
+      const fetchImpl = async () => {
+        called += 1;
+        return new Response("{}", { status: 200 });
+      };
+      const response = await handlePartnershipApply(
+        applyRequest(VALID),
+        { DASHBOARD_KV: kv, ...extra },
+        now,
+        fetchImpl,
+      );
+      assert.equal(response.status, 200);
+      const body = await response.json();
+      assert.equal(body.ok, true);
+      assert.equal(body.notified, false);
+      assert.equal(called, 0);
+      assert.equal(kv.store.size, 1);
+    }
+  });
+
+  it("still saves the application when Formspree returns 500 or throws", async () => {
+    const now = new Date("2026-12-21T15:47:00.000Z");
+    const endpoint = "https://formspree.io/f/testhash";
+
+    const kv500 = mockKv();
+    const failed = await handlePartnershipApply(
+      applyRequest(VALID),
+      { DASHBOARD_KV: kv500, FORMSPREE_ENDPOINT: endpoint },
+      now,
+      async () => new Response("unavailable", { status: 500 }),
+    );
+    assert.equal(failed.status, 200);
+    const failedBody = await failed.json();
+    assert.equal(failedBody.ok, true);
+    assert.equal(failedBody.notified, false);
+    assert.equal(kv500.store.size, 1);
+
+    const kvThrow = mockKv();
+    const thrown = await handlePartnershipApply(
+      applyRequest(VALID),
+      { DASHBOARD_KV: kvThrow, FORMSPREE_ENDPOINT: endpoint },
+      now,
+      async () => {
+        throw new Error("network down");
+      },
+    );
+    assert.equal(thrown.status, 200);
+    const thrownBody = await thrown.json();
+    assert.equal(thrownBody.ok, true);
+    assert.equal(thrownBody.notified, false);
+    assert.equal(kvThrow.store.size, 1);
   });
 
   it("routes POST /api/partnership-apply through the worker", async () => {
