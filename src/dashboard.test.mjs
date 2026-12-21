@@ -1132,8 +1132,13 @@ describe("public card and hub", () => {
 
   it("introduces Alex and the five actions without the private section", () => {
     assert.match(home, /<h1>Alex Hawker<\/h1>/);
-    assert.match(home, /Aussie in Nashville/);
+    assert.doesNotMatch(home, /Aussie in Nashville/);
+    assert.match(home, /<p class="meta"><a href="https:\/\/x\.com\/hawker_alex" target="_blank" rel="noopener noreferrer">@hawker_alex<\/a><\/p>/);
     assert.match(home, /@hawker_alex/);
+    assert.match(home, /Five years ago, I was looking for a way to earn a little extra money outside my day job so I could send my kids to a better school\./);
+    assert.match(home, /In 2022, I turned to Facebook\. Since then, I've built and monetized Facebook pages and blogs/);
+    assert.match(home, /I got started because others generously shared what they knew\. Now I want to do the same for you\./);
+    assert.match(home, /name="description" content="Alex Hawker builds and monetizes Facebook pages and blogs, and shares what he has learned so others can do the same\."/);
     assert.match(home, /src="\/assets\/alex-hawker\.jpg"/);
     assert.match(home, /Full Service Publishing Management/);
     assert.match(home, /href="\/publishing-management\/"/);
@@ -1144,9 +1149,6 @@ describe("public card and hub", () => {
     assert.match(home, /id="book-consulting"[^>]*href="#book-consulting"/);
     assert.match(home, /id="download-ebook"[^>]*href="#download-ebook"/);
     assert.match(home, /id="newsletter"[^>]*href="#newsletter"/);
-    assert.match(home, /Nashville To Do/);
-    assert.match(home, /Real Tennessee/);
-    assert.match(home, /Real North Carolina/);
 
     const xLinks = [...home.matchAll(/<a\b[^>]*href="https:\/\/x\.com\/hawker_alex"[^>]*>/g)];
     assert.equal(xLinks.length, 2);

@@ -187,6 +187,10 @@ h1 {
   line-height: 1.65;
 }
 
+.blurb + .blurb {
+  margin-top: 0.9rem;
+}
+
 .lede {
   color: var(--ink-soft);
 }
