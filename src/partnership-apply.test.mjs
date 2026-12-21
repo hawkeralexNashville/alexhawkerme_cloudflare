@@ -146,6 +146,12 @@ describe("public publishing pages", () => {
     assert.match(landing, /Meet the Founder: Alex Hawker/);
     assert.match(landing, /Frequently Asked Questions/);
     assert.match(landing, /You've Built the Audience\. Let Us Do the Work\./);
+    assert.match(landing, /Building a successful Facebook page is hard work\. Keeping it successful is even harder\./);
+    assert.match(landing, /Most agencies charge you a monthly fee regardless of the results they deliver\./);
+    assert.match(landing, /We're digital publishers ourselves\./);
+    assert.match(landing, /I'm not a marketing agency owner who decided to get into Facebook publishing\. I'm a digital publisher myself\./);
+    assert.match(landing, /Are there any upfront costs or monthly fees\?/);
+    assert.match(landing, /Do you accept every application\?/);
     assert.match(landing, /id="apply"/);
     assert.match(landing, /website_confirm/);
     assert.match(landing, /\/assets\/alex-hawker\.jpg/);
