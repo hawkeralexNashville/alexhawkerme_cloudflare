@@ -347,43 +347,6 @@ h1 {
   color: #085e52;
 }
 
-.soon-note {
-  margin: 1rem 0 0;
-  padding: 0.15rem 0.2rem;
-  border-radius: 0.4rem;
-  color: var(--ink-soft);
-  font-size: 0.95rem;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.5;
-}
-
-.soon-note.is-fresh {
-  animation: note-pop 0.7s ease;
-}
-
-@keyframes note-pop {
-  from {
-    background: var(--sun-soft);
-  }
-
-  to {
-    background: transparent;
-  }
-}
-
-.colophon {
-  margin: 1.45rem 0 0;
-}
-
-.colophon p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 0.88rem;
-  font-weight: 500;
-  letter-spacing: 0.04em;
-}
-
 .sr-only {
   position: absolute;
   width: 1px;
@@ -651,8 +614,7 @@ h1 {
   .link-card,
   .link-go,
   .signout button,
-  .gate button,
-  .soon-note {
+  .gate button {
     transition: none;
   }
 
@@ -660,10 +622,5 @@ h1 {
   .link-card:active,
   .signout button:hover {
     transform: none;
-  }
-
-  .soon-note.is-fresh {
-    animation: none;
-    background: var(--sun-soft);
   }
 }
