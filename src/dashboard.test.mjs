@@ -1149,6 +1149,11 @@ describe("public card and hub", () => {
     assert.match(home, /id="book-consulting"[^>]*href="#book-consulting"/);
     assert.match(home, /id="download-ebook"[^>]*href="#download-ebook"/);
     assert.match(home, /id="newsletter"[^>]*href="#newsletter"/);
+    assert.doesNotMatch(home, /Full Service Publishing Management and X are live/);
+    assert.doesNotMatch(home, /aren't hooked up yet/);
+    assert.doesNotMatch(home, /Nashville · alexhawker\.me/);
+    assert.doesNotMatch(home, /id="soon-note"/);
+    assert.doesNotMatch(home, /class="colophon"/);
 
     const xLinks = [...home.matchAll(/<a\b[^>]*href="https:\/\/x\.com\/hawker_alex"[^>]*>/g)];
     assert.equal(xLinks.length, 2);

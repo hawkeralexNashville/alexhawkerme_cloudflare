@@ -242,7 +242,11 @@ describe("public publishing pages", () => {
     assert.match(home, /href="\/publishing-management\/"/);
     assert.match(home, /badge-live/);
     assert.match(home, /You own the page\. We run it\. 50\/50 revenue share\./);
-    assert.match(home, /Full Service Publishing Management and X are live/);
+    assert.doesNotMatch(home, /Full Service Publishing Management and X are live/);
+    assert.doesNotMatch(home, /aren't hooked up yet/);
+    assert.doesNotMatch(home, /Nashville · alexhawker\.me/);
+    assert.doesNotMatch(home, /id="soon-note"/);
+    assert.doesNotMatch(home, /class="colophon"/);
     assert.doesNotMatch(home, /rojesh/i);
     assert.doesNotMatch(landing, /rojesh/i);
     assert.doesNotMatch(css, /rojesh/i);

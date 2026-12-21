@@ -140,28 +140,7 @@
           </li>
         </ol>
       </nav>
-      <p id="soon-note" class="soon-note" role="status">Full Service Publishing Management and X are live. The call, the ebook, and the newsletter aren't hooked up yet.</p>
     </main>
-    <footer class="colophon">
-      <p>Nashville · alexhawker.me</p>
-    </footer>
   </div>
-  <script>
-    (function () {
-      var note = document.getElementById("soon-note");
-      var cards = document.querySelectorAll(".is-soon");
-      cards.forEach(function (card) {
-        card.addEventListener("click", function (event) {
-          event.preventDefault();
-          var title = card.querySelector(".link-title");
-          var name = title ? title.textContent.trim() : "That one";
-          note.textContent = name + " isn't open yet. It'll land here when it's ready.";
-          note.classList.remove("is-fresh");
-          void note.offsetWidth;
-          note.classList.add("is-fresh");
-        });
-      });
-    })();
-  </script>
 </body>
 </html>
