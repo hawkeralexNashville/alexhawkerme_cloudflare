@@ -3,10 +3,15 @@
  *
  * POST /api/partnership-apply
  * Saves valid applications to the optional DASHBOARD_KV binding.
+ * When FORMSPREE_ENDPOINT is a Formspree form URL, a best-effort email
+ * notification is sent after the KV write. Delivery failures never fail
+ * an application that was already stored.
  */
 
 const MAX_BODY_BYTES = 16_384;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const FORMSPREE_PREFIX = "https://formspree.io/f/";
+const FORMSPREE_TIMEOUT_MS = 5000;
 
 const FIELD_LIMITS = {
   name: 120,
@@ -20,7 +25,7 @@ const FIELD_LIMITS = {
   website_confirm: 200,
 };
 
-export async function handlePartnershipApply(request, env, now = new Date()) {
+export async function handlePartnershipApply(request, env, now = new Date(), fetchImpl = globalThis.fetch) {
   if (request.method !== "POST") {
     return applyJson(
       { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
@@ -112,7 +117,56 @@ export async function handlePartnershipApply(request, env, now = new Date()) {
     );
   }
 
-  return applyJson({ ok: true, id });
+  const notified = await notifyFormspree(env, { applicationId: id, submittedAt, record }, fetchImpl);
+  return applyJson({ ok: true, id, notified });
+}
+
+function formspreeEndpoint(env) {
+  const value = env?.FORMSPREE_ENDPOINT;
+  if (typeof value !== "string") return "";
+  const endpoint = value.trim();
+  if (!endpoint.startsWith(FORMSPREE_PREFIX) || endpoint.length <= FORMSPREE_PREFIX.length) {
+    return "";
+  }
+  return endpoint;
+}
+
+async function notifyFormspree(env, { applicationId, submittedAt, record }, fetchImpl) {
+  const endpoint = formspreeEndpoint(env);
+  if (!endpoint || typeof fetchImpl !== "function") return false;
+
+  const payload = {
+    _subject: `New Publishing Partnership Application: ${record.name}`,
+    _replyto: record.email,
+    applicationId,
+    submittedAt,
+    name: record.name,
+    email: record.email,
+    pages: record.pages,
+    followers: record.followers,
+    monetizationStatus: record.monetization,
+    monthlyEarnings: record.earnings,
+    website: record.website,
+    about: record.about,
+  };
+
+  try {
+    const init = {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(payload),
+    };
+    if (typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function") {
+      init.signal = AbortSignal.timeout(FORMSPREE_TIMEOUT_MS);
+    }
+    const response = await fetchImpl(endpoint, init);
+    return Boolean(response && response.ok);
+  } catch {
+    return false;
+  }
 }
 
 export function originAllowed(request) {
