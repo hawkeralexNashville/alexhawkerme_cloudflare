@@ -1075,7 +1075,7 @@ describe("working agreement page", () => {
     assert.match(html, /Hawker Works LLC and Rojesh Bhattaari have agreed to for 2027/);
     assert.match(html, /<dt>Between<\/dt>\s*<dd>Hawker Works LLC and Rojesh Bhattaari<\/dd>/);
     assert.match(html, /<dt>Effective date<\/dt>\s*<dd>January 1, 2027<\/dd>/);
-    assert.match(html, /<dt>Last updated<\/dt>\s*<dd>December 18, 2026<\/dd>/);
+    assert.match(html, /<dt>Last updated<\/dt>\s*<dd>December 21, 2026<\/dd>/);
     assert.match(html, /<dt>Review cadence<\/dt>/);
     assert.match(html, /Alex Hawker serves as Chief Editor/);
     assert.match(html, /paid by Hawker Works LLC/);
