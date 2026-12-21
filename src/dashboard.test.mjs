@@ -1130,11 +1130,13 @@ describe("public card and hub", () => {
   const contract = readFileSync(new URL("../rojesh/contract/index.html", import.meta.url), "utf8");
   const dashboardPage = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
 
-  it("introduces Alex and the four actions without the private section", () => {
+  it("introduces Alex and the five actions without the private section", () => {
     assert.match(home, /<h1>Alex Hawker<\/h1>/);
     assert.match(home, /Aussie in Nashville/);
     assert.match(home, /@hawker_alex/);
     assert.match(home, /src="\/assets\/alex-hawker\.jpg"/);
+    assert.match(home, /Full Service Publishing Management/);
+    assert.match(home, /href="\/publishing-management\/"/);
     assert.match(home, /Book a consultation call/);
     assert.match(home, /Download my ebook/);
     assert.match(home, /Connect with me/);

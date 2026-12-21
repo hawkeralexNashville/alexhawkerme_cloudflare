@@ -9,8 +9,9 @@
     "not_found_handling": "none",
     // `/rojesh/*` does not match `/rojesh` itself. Both are listed so a
     // request for the section root, or any file under it, cannot be served
-    // before the Worker runs.
-    "run_worker_first": ["/rojesh", "/rojesh/*"]
+    // before the Worker runs. `/api/*` is listed so partnership applications
+    // reach the Worker instead of a missing static file.
+    "run_worker_first": ["/rojesh", "/rojesh/*", "/api/*"]
   },
   // Pull-request builds run `wrangler preview`, which will not start unless
   // this block exists. Assets and the password gate stay at the top level.

@@ -3,15 +3,17 @@
  * dashboard API.
  *
  * Workers Static Assets serves the public site directly. wrangler.jsonc
- * sets run_worker_first for /rojesh and /rojesh/*, so this module always
- * runs before those files can be returned. The password is the Worker
+ * sets run_worker_first for /rojesh, /rojesh/*, and /api/*, so this module
+ * always runs before those files can be returned. The password is the Worker
  * secret ROJESH_PASSWORD. When that secret is missing, the section stays
  * closed. /rojesh/api/* also requires that cookie. Dashboard reads
- * UMAMI_API_KEY. Facebook uploads write the optional DASHBOARD_KV binding.
+ * UMAMI_API_KEY. Facebook uploads and partnership applications write the
+ * optional DASHBOARD_KV binding.
  */
 
 import { handleDashboardRequest, privateJson } from "./dashboard.js";
 import { handleFacebookGet, handleFacebookUpload } from "./facebook-api.js";
+import { handlePartnershipApply } from "./partnership-apply.js";
 
 const COOKIE_NAME = "rojesh_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -25,6 +27,23 @@ const PRIVATE_HEADERS = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (isPublicApiPath(url.pathname)) {
+      try {
+        return await handlePublicApi(request, env, url);
+      } catch {
+        return new Response(JSON.stringify({
+          error: "The application could not be processed.",
+          code: "APPLY_FAILED",
+        }), {
+          status: 500,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      }
+    }
     if (!isProtectedPath(url.pathname)) {
       return env.ASSETS.fetch(request);
     }
@@ -166,6 +185,27 @@ async function handleLogin(request, secret, url) {
 
   const token = await signSession(secret);
   return redirect(next, sessionCookie(token, request));
+}
+
+function isPublicApiPath(pathname) {
+  return pathname === "/api" || pathname.startsWith("/api/");
+}
+
+async function handlePublicApi(request, env, url) {
+  const path = url.pathname.endsWith("/") && url.pathname !== "/api/"
+    ? url.pathname.slice(0, -1)
+    : url.pathname;
+  if (path === "/api/partnership-apply") {
+    return handlePartnershipApply(request, env);
+  }
+  return new Response(JSON.stringify({ error: "Not found", code: "NOT_FOUND" }), {
+    status: 404,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }
 
 function isProtectedPath(pathname) {
