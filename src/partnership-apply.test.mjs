@@ -242,6 +242,16 @@ describe("public publishing pages", () => {
     assert.match(home, /href="\/publishing-management\/"/);
     assert.match(home, /badge-live/);
     assert.match(home, /You own the page\. We run it\. 50\/50 revenue share\./);
+    assert.match(home, /Make \$10k a month with a Facebook page/);
+    assert.doesNotMatch(home, /Connect with me/);
+    assert.doesNotMatch(home, /Download my ebook/);
+    const cardTitles = [...home.matchAll(/<span class="link-title">([^<]+)<\/span>/g)].map((match) => match[1]);
+    assert.deepEqual(cardTitles, [
+      "Book a consultation call",
+      "Join my newsletter",
+      "Make $10k a month with a Facebook page",
+      "Full Service Publishing Management",
+    ]);
     assert.doesNotMatch(home, /Full Service Publishing Management and X are live/);
     assert.doesNotMatch(home, /aren't hooked up yet/);
     assert.doesNotMatch(home, /Nashville · alexhawker\.me/);
