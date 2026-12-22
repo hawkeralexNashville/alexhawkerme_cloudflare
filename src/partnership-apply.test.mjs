@@ -240,9 +240,16 @@ describe("public publishing pages", () => {
   it("links the homepage to publishing management and never mentions the private section", () => {
     assert.match(home, /Full Service Publishing Management/);
     assert.match(home, /href="\/publishing-management\/"/);
-    assert.match(home, /badge-live/);
     assert.match(home, /You own the page\. We run it\. 50\/50 revenue share\./);
     assert.match(home, /Make \$10k a month with a Facebook page/);
+    assert.match(home, /About me/);
+    assert.match(home, /My story and how I got into Facebook publishing\./);
+    assert.match(home, /id="about-me"[^>]*href="#about-me"/);
+    assert.doesNotMatch(home, /href="\/about\/"/);
+    assert.doesNotMatch(home, /class="badge/);
+    assert.doesNotMatch(home, /badge-live/);
+    assert.doesNotMatch(home, />Soon</);
+    assert.doesNotMatch(home, />Live</);
     assert.doesNotMatch(home, /Connect with me/);
     assert.doesNotMatch(home, /Download my ebook/);
     const cardTitles = [...home.matchAll(/<span class="link-title">([^<]+)<\/span>/g)].map((match) => match[1]);
@@ -251,6 +258,7 @@ describe("public publishing pages", () => {
       "Join my newsletter",
       "Make $10k a month with a Facebook page",
       "Full Service Publishing Management",
+      "About me",
     ]);
     assert.doesNotMatch(home, /Full Service Publishing Management and X are live/);
     assert.doesNotMatch(home, /aren't hooked up yet/);

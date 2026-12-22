@@ -307,10 +307,7 @@ h1 {
 }
 
 .link-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: 0.55rem;
+  display: block;
 }
 
 .link-title {
@@ -325,26 +322,6 @@ h1 {
   font-weight: 500;
   letter-spacing: 0.008em;
   line-height: 1.45;
-}
-
-.badge {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  padding: 0.12rem 0.48rem;
-  border-radius: 999px;
-  background: var(--sun-soft);
-  color: #6b4300;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  line-height: 1.4;
-  text-transform: uppercase;
-}
-
-.badge-live {
-  background: var(--mint-soft);
-  color: #085e52;
 }
 
 .sr-only {
