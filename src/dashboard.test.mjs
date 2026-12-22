@@ -1130,7 +1130,7 @@ describe("public card and hub", () => {
   const contract = readFileSync(new URL("../rojesh/contract/index.html", import.meta.url), "utf8");
   const dashboardPage = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
 
-  it("introduces Alex and the four actions without the private section", () => {
+  it("introduces Alex and the five actions without the private section", () => {
     assert.match(home, /<h1>Alex Hawker<\/h1>/);
     assert.doesNotMatch(home, /Aussie in Nashville/);
     assert.match(home, /<p class="meta"><a href="https:\/\/x\.com\/hawker_alex" target="_blank" rel="noopener noreferrer">@hawker_alex<\/a><\/p>/);
@@ -1145,6 +1145,8 @@ describe("public card and hub", () => {
     assert.match(home, /Book a consultation call/);
     assert.match(home, /Make \$10k a month with a Facebook page/);
     assert.match(home, /Join my newsletter/);
+    assert.match(home, /About me/);
+    assert.match(home, /My story and how I got into Facebook publishing\./);
     assert.doesNotMatch(home, /Download my ebook/);
     assert.doesNotMatch(home, /Download my book/);
     assert.doesNotMatch(home, /Connect with me/);
@@ -1152,6 +1154,13 @@ describe("public card and hub", () => {
     assert.match(home, /id="book-consulting"[^>]*href="#book-consulting"/);
     assert.match(home, /id="download-ebook"[^>]*href="#download-ebook"/);
     assert.match(home, /id="newsletter"[^>]*href="#newsletter"/);
+    assert.match(home, /id="about-me"[^>]*href="#about-me"/);
+    assert.match(home, /id="about-me"[^>]*is-soon|is-soon"[^>]*id="about-me"/);
+    assert.doesNotMatch(home, /href="\/about\/"/);
+    assert.doesNotMatch(home, /class="badge/);
+    assert.doesNotMatch(home, /badge-live/);
+    assert.doesNotMatch(home, />Soon</);
+    assert.doesNotMatch(home, />Live</);
     assert.doesNotMatch(home, /Full Service Publishing Management and X are live/);
     assert.doesNotMatch(home, /aren't hooked up yet/);
     assert.doesNotMatch(home, /Nashville · alexhawker\.me/);
@@ -1164,6 +1173,7 @@ describe("public card and hub", () => {
       "Join my newsletter",
       "Make $10k a month with a Facebook page",
       "Full Service Publishing Management",
+      "About me",
     ]);
 
     const xLinks = [...home.matchAll(/<a\b[^>]*href="https:\/\/x\.com\/hawker_alex"[^>]*>/g)];
