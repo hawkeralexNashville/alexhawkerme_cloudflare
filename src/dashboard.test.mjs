@@ -1130,7 +1130,7 @@ describe("public card and hub", () => {
   const contract = readFileSync(new URL("../rojesh/contract/index.html", import.meta.url), "utf8");
   const dashboardPage = readFileSync(new URL("../rojesh/monthly-dashboard/index.html", import.meta.url), "utf8");
 
-  it("introduces Alex and the five actions without the private section", () => {
+  it("introduces Alex and the four actions without the private section", () => {
     assert.match(home, /<h1>Alex Hawker<\/h1>/);
     assert.doesNotMatch(home, /Aussie in Nashville/);
     assert.match(home, /<p class="meta"><a href="https:\/\/x\.com\/hawker_alex" target="_blank" rel="noopener noreferrer">@hawker_alex<\/a><\/p>/);
@@ -1143,9 +1143,12 @@ describe("public card and hub", () => {
     assert.match(home, /Full Service Publishing Management/);
     assert.match(home, /href="\/publishing-management\/"/);
     assert.match(home, /Book a consultation call/);
-    assert.match(home, /Download my ebook/);
-    assert.match(home, /Connect with me/);
+    assert.match(home, /Make \$10k a month with a Facebook page/);
     assert.match(home, /Join my newsletter/);
+    assert.doesNotMatch(home, /Download my ebook/);
+    assert.doesNotMatch(home, /Download my book/);
+    assert.doesNotMatch(home, /Connect with me/);
+    assert.doesNotMatch(home, /id="connect"/);
     assert.match(home, /id="book-consulting"[^>]*href="#book-consulting"/);
     assert.match(home, /id="download-ebook"[^>]*href="#download-ebook"/);
     assert.match(home, /id="newsletter"[^>]*href="#newsletter"/);
@@ -1155,8 +1158,16 @@ describe("public card and hub", () => {
     assert.doesNotMatch(home, /id="soon-note"/);
     assert.doesNotMatch(home, /class="colophon"/);
 
+    const cardTitles = [...home.matchAll(/<span class="link-title">([^<]+)<\/span>/g)].map((match) => match[1]);
+    assert.deepEqual(cardTitles, [
+      "Book a consultation call",
+      "Join my newsletter",
+      "Make $10k a month with a Facebook page",
+      "Full Service Publishing Management",
+    ]);
+
     const xLinks = [...home.matchAll(/<a\b[^>]*href="https:\/\/x\.com\/hawker_alex"[^>]*>/g)];
-    assert.equal(xLinks.length, 2);
+    assert.equal(xLinks.length, 1);
     for (const match of xLinks) {
       assert.match(match[0], /target="_blank"/);
       assert.match(match[0], /rel="noopener noreferrer"/);
