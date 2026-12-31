@@ -9,9 +9,10 @@
     "not_found_handling": "none",
     // `/rojesh/*` does not match `/rojesh` itself. Both are listed so a
     // request for the section root, or any file under it, cannot be served
-    // before the Worker runs. `/api/*` is listed so partnership applications
-    // reach the Worker instead of a missing static file.
-    "run_worker_first": ["/rojesh", "/rojesh/*", "/api/*"]
+    // before the Worker runs. `/create` and `/create/*` use the same rule
+    // for the owner-only section. `/api/*` is listed so partnership
+    // applications reach the Worker instead of a missing static file.
+    "run_worker_first": ["/rojesh", "/rojesh/*", "/create", "/create/*", "/api/*"]
   },
   // Pull-request builds run `wrangler preview`, which will not start unless
   // this block exists. Assets and the password gate stay at the top level.

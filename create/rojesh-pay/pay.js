@@ -1,0 +1,648 @@
+import {
+  FACEBOOK_GOAL,
+  NASHVILLE_GOAL,
+  PAYEE_NAME,
+  REALTN_GOAL,
+  assemblePay,
+  currentMonthKey,
+} from "/js/rojesh-pay.js";
+
+const TIMEZONE = "America/Chicago";
+const app = document.querySelector("#app");
+
+const SAMPLE = {
+  nashville: 158_420,
+  realtn: 41_860,
+  facebook: 15_420_000,
+};
+
+const state = {
+  month: monthFromLocation(),
+  sample: sampleFromLocation(),
+  umami: null,
+  facebook: null,
+  settings: { facebookRestricted: false },
+  loading: false,
+  saving: false,
+  facebookUploading: false,
+  facebookNotice: "",
+  facebookError: "",
+  settingsError: "",
+};
+
+boot();
+
+function boot() {
+  renderSkeleton();
+  load();
+}
+
+async function load() {
+  state.loading = true;
+  const month = state.month || currentMonthKey(new Date());
+  state.month = month;
+  try {
+    if (state.sample) {
+      state.umami = { status: "ready", data: sampleUmami(month) };
+      state.facebook = { status: "ready", data: sampleFacebook(month) };
+      state.settings = { facebookRestricted: Boolean(state.settings?.facebookRestricted), month };
+      renderPage();
+      return;
+    }
+    const [umami, facebook, settings] = await Promise.all([
+      fetchUmami(month),
+      fetchFacebook(month),
+      fetchSettings(month),
+    ]);
+    if (umami.status === "auth" || facebook.status === "auth" || settings.status === "auth") {
+      renderAuth();
+      return;
+    }
+    state.umami = umami;
+    state.facebook = facebook;
+    state.settings = settings.status === "ready" ? settings.data : { facebookRestricted: false, month };
+    if (settings.status === "error") state.settingsError = settings.message || "Pay settings could not be loaded.";
+    renderPage();
+  } catch {
+    renderTrouble("The pay page could not reach the server.");
+  } finally {
+    state.loading = false;
+  }
+}
+
+async function fetchUmami(month) {
+  const response = await fetch(`/create/api/dashboard?month=${encodeURIComponent(month)}`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("text/html") || response.status === 401) return { status: "auth" };
+  const payload = await response.json().catch(() => ({}));
+  if (payload.code === "UNAUTHENTICATED") return { status: "auth" };
+  if (payload.code === "MISSING_UMAMI_KEY") return { status: "missing-key" };
+  if (!response.ok) return { status: "error", message: payload.error || "The blogs could not load live stats." };
+  return { status: "ready", data: payload };
+}
+
+async function fetchFacebook(month) {
+  const response = await fetch(`/create/api/facebook?month=${encodeURIComponent(month)}`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("text/html") || response.status === 401) return { status: "auth" };
+  if (response.status === 404) return { status: "missing" };
+  const payload = await response.json().catch(() => null);
+  if (payload?.code === "UNAUTHENTICATED") return { status: "auth" };
+  if (!response.ok || !payload || payload.month !== month || !payload.summary) {
+    return { status: "error", message: payload?.error || "The Facebook snapshot could not be loaded." };
+  }
+  return { status: "ready", data: payload };
+}
+
+async function fetchSettings(month) {
+  const response = await fetch(`/create/api/pay-settings?month=${encodeURIComponent(month)}`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("text/html") || response.status === 401) return { status: "auth" };
+  const payload = await response.json().catch(() => ({}));
+  if (payload.code === "UNAUTHENTICATED") return { status: "auth" };
+  if (!response.ok) return { status: "error", message: payload.error || "Pay settings could not be loaded." };
+  return { status: "ready", data: payload };
+}
+
+function renderSkeleton() {
+  app.replaceChildren(
+    el("div", { class: "skeleton", style: "height:3.2rem;margin-top:1.2rem" }),
+    el("div", { class: "summary" }, [
+      el("div", { class: "skeleton" }),
+      el("div", { class: "skeleton" }),
+      el("div", { class: "skeleton" }),
+    ]),
+  );
+}
+
+function renderAuth() {
+  app.replaceChildren(el("section", { class: "trouble" }, [
+    el("h2", { text: "Sign in again" }),
+    el("p", { text: "This session has expired. Sign in to open this page." }),
+    el("a", { class: "retry", href: "/create/rojesh-pay/" }, ["Sign in"]),
+  ]));
+}
+
+function renderTrouble(message) {
+  const section = el("section", { class: "trouble" }, [
+    el("h2", { text: "Pay didn’t load" }),
+    el("p", { text: message }),
+  ]);
+  const button = el("button", { class: "retry", type: "button", text: "Try again" });
+  button.addEventListener("click", () => load());
+  section.append(button);
+  app.replaceChildren(section);
+}
+
+function renderPage() {
+  const month = state.month;
+  const blogs = state.umami?.status === "ready" ? state.umami.data : null;
+  const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
+  const nashville = blogs?.sites?.find((site) => site.key === "nashville");
+  const realtn = blogs?.sites?.find((site) => site.key === "realtn");
+  const nashvilleViews = nashville?.available ? nashville.stats.pageviews : 0;
+  const realtnViews = realtn?.available ? realtn.stats.pageviews : 0;
+  const facebookViews = facebook ? facebook.summary.views : 0;
+  const facebookAvailable = Boolean(facebook);
+  const pay = assemblePay({
+    month,
+    now: new Date(),
+    nashvilleViews,
+    realtnViews,
+    facebookViews,
+    facebookRestricted: Boolean(state.settings?.facebookRestricted),
+    facebookAvailable,
+  });
+
+  document.title = `${longMonth(month)} · Rojesh pay`;
+  const nodes = [
+    state.sample ? el("div", { class: "sample-banner", role: "status", text: "Sample numbers for local preview. Live payout still uses Umami, the Facebook CSV, and GA4." }) : null,
+    renderFacebookBanner(),
+    renderIntro(pay),
+    renderMonthBar(pay),
+    renderOwe(pay),
+    renderTotals(pay),
+    renderBase(pay),
+    renderRestrict(pay),
+    renderProperty(pay.properties.nashville, NASHVILLE_GOAL, nashville, blogs),
+    renderProperty(pay.properties.realtn, REALTN_GOAL, realtn, blogs),
+    renderFacebookProperty(pay.properties.facebook, facebook),
+  ];
+  app.replaceChildren(...nodes.filter(Boolean));
+  updateFootnote(facebook);
+  const select = app.querySelector("#month");
+  if (select) select.value = month;
+}
+
+function renderIntro(pay) {
+  return el("section", { class: "pay-intro" }, [
+    el("h2", { text: `What Alex owes ${PAYEE_NAME}` }),
+    el("p", { text: `${longMonth(pay.month)} · America/Chicago. Stretch replaces target. Only full increments count. Each property pays on its own.` }),
+  ]);
+}
+
+function renderMonthBar(pay) {
+  const select = el("select", { id: "month", "aria-label": "Month" });
+  for (const month of monthOptions(pay.month)) {
+    select.append(el("option", { value: month, text: longMonth(month) }));
+  }
+  select.value = pay.month;
+  select.addEventListener("change", () => {
+    state.month = select.value;
+    const url = new URL(window.location.href);
+    url.searchParams.set("month", state.month);
+    history.replaceState(null, "", url);
+    load();
+  });
+  const refresh = el("button", { class: "refresh", type: "button", text: "Refresh" });
+  refresh.addEventListener("click", () => load());
+  return el("div", { class: "switchbar" }, [
+    el("div", { class: "month-controls" }, [
+      el("div", { class: "control-row" }, [select, refresh]),
+      el("p", { class: "stamp", text: pay.context.isCurrent ? "Current month is still open." : "This month is closed." }),
+    ]),
+  ]);
+}
+
+function renderOwe(pay) {
+  const heading = pay.isFinal ? "You owe Rojesh" : "You owe Rojesh (not final yet)";
+  const amount = pay.isFinal ? pay.closedTotal : pay.totalSoFar;
+  const note = pay.isFinal
+    ? `Closed month: $1,300 base plus ${money(pay.bonusesSoFar)} in bonuses.`
+    : `Running total so far: ${money(pay.base.dueSoFar)} base already due plus ${money(pay.bonusesSoFar)} in bonuses. Projected month-end total is ${money(pay.projectedTotal)}.`;
+  return el("section", { class: "owe" }, [
+    el("article", { class: "owe-card" }, [
+      el("p", { class: "eyebrow", text: pay.isFinal ? "Final for this month" : "Not final yet" }),
+      el("h2", { text: heading }),
+      el("p", { class: "money", text: money(amount) }),
+      el("p", { class: "note", text: note }),
+      pay.isFinal ? breakdown(pay) : null,
+    ]),
+  ]);
+}
+
+function breakdown(pay) {
+  return el("ul", { class: "pay-list" }, [
+    line("Base pay", money(pay.base.monthly)),
+    line("Nashville To Do blog bonus", money(pay.properties.nashville.earned)),
+    line("Real Tennessee blog bonus", money(pay.properties.realtn.earned)),
+    line(
+      pay.facebookRestricted ? "Real Tennessee Facebook bonus (restricted)" : "Real Tennessee Facebook bonus",
+      money(pay.properties.facebook.earned),
+    ),
+    line("Total", money(pay.closedTotal)),
+  ]);
+}
+
+function renderTotals(pay) {
+  return el("section", { class: "totals", "aria-label": "Pay totals" }, [
+    el("article", { class: "total-card" }, [
+      el("p", { class: "eyebrow", text: "So far" }),
+      el("h2", { text: "Total so far" }),
+      el("p", { class: "money", text: money(pay.totalSoFar) }),
+      el("p", { class: "note", text: `${money(pay.base.dueSoFar)} base due + ${money(pay.bonusesSoFar)} bonuses earned.` }),
+    ]),
+    el("article", { class: "total-card" }, [
+      el("p", { class: "eyebrow", text: "Pace" }),
+      el("h2", { text: "Projected total" }),
+      el("p", { class: "money", text: money(pay.projectedTotal) }),
+      el("p", { class: "note", text: `$1,300 base + ${money(pay.bonusesProjected)} projected bonuses.` }),
+    ]),
+  ]);
+}
+
+function renderBase(pay) {
+  return el("article", { class: "base-card" }, [
+    el("p", { class: "eyebrow", text: "Base pay" }),
+    el("h2", { text: "$1,300 a month" }),
+    el("p", { class: "kicker-line", text: "Paid $650 on the 15th and $650 on the 30th. In February the second payment is on the last day of the month." }),
+    el("ul", { class: "pay-list" }, pay.base.payments.map((payment) => el("li", {}, [
+      el("span", { text: `${payment.label} · ${ordinal(payment.day)} · ${money(payment.amount)}` }),
+      el("span", { class: payment.due ? "due" : "upcoming", text: payment.due ? "Due" : "Upcoming" }),
+    ]))),
+    el("p", { class: "note", text: `${money(pay.base.dueSoFar)} of base pay is due as of ${pay.context.isCurrent ? "today" : "month end"}.` }),
+  ]);
+}
+
+function renderRestrict(pay) {
+  const input = el("input", {
+    id: "facebook-restricted",
+    type: "checkbox",
+  });
+  input.checked = Boolean(state.settings?.facebookRestricted);
+  input.disabled = state.saving;
+  input.addEventListener("change", () => saveRestriction(input.checked));
+  return el("article", { class: "restrict-card" }, [
+    el("p", { class: "eyebrow", text: "Restriction" }),
+    el("h2", { text: "Real Tennessee Facebook" }),
+    el("label", { for: "facebook-restricted" }, [
+      input,
+      el("span", { text: "Page was restricted this month" }),
+    ]),
+    el("p", { class: "note", text: "When this is on, the Facebook bonus is $0 for this month. The setting is saved for this month and stays across devices." }),
+    state.settingsError ? el("p", { class: "banner warn", text: state.settingsError }) : null,
+    pay.facebookRestricted ? el("p", { class: "banner warn", text: "Restriction is on, so the Facebook bonus is $0." }) : null,
+  ]);
+}
+
+function renderProperty(property, goal, site, blogs) {
+  const missing = state.umami?.status !== "ready" || !site?.available;
+  const views = missing ? null : property.views;
+  return el("article", { class: `property-card ${goal.key}` }, [
+    el("p", { class: "eyebrow", text: "Blog · Umami estimate" }),
+    el("h2", { text: goal.name }),
+    el("p", { class: "kicker-line", text: `Umami estimate; final payout uses GA4 (property ${goal.ga4Property}).` }),
+    missing
+      ? el("p", { class: "banner warn", text: blogMissingNote() })
+      : el("p", { class: "money", text: formatInt(views) }),
+    missing ? null : el("p", { class: "source-note", text: `${goal.unit} this month` }),
+    missing ? null : stats(property, goal),
+    missing ? null : el("p", { class: "note", text: nextLine(property, goal) }),
+    blogs?.isCurrent === false && !missing
+      ? el("p", { class: "source-note", text: "Closed month: projected views equal the actual total." })
+      : null,
+  ]);
+}
+
+function renderFacebookProperty(property, facebook) {
+  const missing = !facebook;
+  return el("article", { class: "property-card facebook" }, [
+    el("p", { class: "eyebrow", text: "Facebook · Meta CSV" }),
+    el("h2", { text: FACEBOOK_GOAL.name }),
+    el("p", { class: "kicker-line", text: "Lifetime views of posts published in this month, from the Meta Business Suite CSV export. That file is usually pulled about a week after month end." }),
+    missing
+      ? el("p", { class: "banner warn", text: facebookMissingNote() })
+      : el("p", { class: "money", text: formatInt(property.views) }),
+    missing ? null : el("p", { class: "source-note", text: "views this month" }),
+    facebook ? el("p", { class: "source-note", text: `Last updated ${facebookStamp(facebook)}` }) : null,
+    missing ? null : stats(property, FACEBOOK_GOAL),
+    missing ? null : el("p", { class: "note", text: property.restricted ? "Restriction is on, so this bonus stays $0." : nextLine(property, FACEBOOK_GOAL) }),
+  ]);
+}
+
+function stats(property, goal) {
+  return el("div", { class: "stat-row" }, [
+    stat("Earned so far", money(property.earned)),
+    stat("On track for", money(property.projected)),
+    stat("Projected views", formatInt(property.projectedViews)),
+  ]);
+}
+
+function nextLine(property, goal) {
+  if (!property.next) return "No further tier.";
+  const needed = formatInt(property.next.viewsNeeded);
+  if (property.next.kind === "tier1") {
+    return `${needed} ${goal.unit} left to reach the ${formatInt(goal.tier1.views)} target (${money(goal.tier1.bonus)}).`;
+  }
+  if (property.next.kind === "stretch") {
+    return `Target reached. ${needed} ${goal.unit} left to reach stretch at ${formatInt(goal.stretch.views)} (${money(goal.stretch.bonus)}, replacing the target bonus).`;
+  }
+  return `Stretch reached. ${needed} ${goal.unit} left to the next full increment (+${money(goal.overage.bonus)}).`;
+}
+
+function blogMissingNote() {
+  if (state.umami?.status === "missing-key") return "Umami isn’t connected yet, so blog views cannot be estimated.";
+  if (state.umami?.status === "error") return state.umami.message || "Blog stats didn’t load.";
+  return "Blog stats aren’t available for this month.";
+}
+
+function facebookMissingNote() {
+  if (state.facebook?.status === "missing") return "No Facebook CSV has been uploaded for this month yet.";
+  if (state.facebook?.status === "error") return state.facebook.message || "The Facebook snapshot could not be read.";
+  return "Facebook views aren’t available for this month.";
+}
+
+function renderFacebookBanner() {
+  const facebook = state.facebook;
+  const ready = facebook?.status === "ready";
+  const missing = facebook?.status === "missing";
+  const stamp = ready
+    ? `Facebook last updated: ${facebookStamp(facebook.data)} (manual upload)`
+    : missing
+      ? "Facebook: no manual upload yet for this month"
+      : state.sample
+        ? "Facebook sample snapshot"
+        : "Facebook snapshot could not be read";
+  const banner = el("div", {
+    class: `fb-banner${ready ? "" : " missing"}`,
+    role: "status",
+  }, [
+    el("div", { class: "fb-banner-copy" }, [
+      el("strong", { text: stamp }),
+      el("p", { class: "fb-banner-help", text: "Drop a Meta Business Suite CSV here, or choose Upload CSV." }),
+    ]),
+    facebookUploadControls(),
+  ]);
+  bindFacebookDrop(banner);
+  const nodes = [banner];
+  if (state.facebookNotice) nodes.push(el("div", { class: "fb-toast", role: "status" }, [state.facebookNotice]));
+  if (state.facebookError) nodes.push(el("div", { class: "fb-upload-error", role: "alert" }, [state.facebookError]));
+  return el("div", { class: "fb-banner-wrap" }, nodes);
+}
+
+function facebookUploadControls() {
+  const input = el("input", {
+    id: "facebook-csv",
+    class: "fb-file",
+    type: "file",
+    accept: ".csv,text/csv",
+    "aria-label": "Upload Facebook CSV",
+  });
+  input.addEventListener("change", () => {
+    const file = input.files && input.files[0];
+    if (file) uploadFacebookCsv(file);
+    input.value = "";
+  });
+  const button = el("button", {
+    class: "fb-upload",
+    type: "button",
+    text: state.facebookUploading ? "Uploading..." : "Upload CSV",
+  });
+  if (state.facebookUploading || state.sample) button.disabled = true;
+  button.addEventListener("click", () => input.click());
+  return el("div", { class: "fb-upload-controls" }, [button, input]);
+}
+
+function bindFacebookDrop(banner) {
+  const stop = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  banner.addEventListener("dragenter", (event) => {
+    stop(event);
+    banner.classList.add("drop-target");
+  });
+  banner.addEventListener("dragover", (event) => {
+    stop(event);
+    banner.classList.add("drop-target");
+  });
+  banner.addEventListener("dragleave", (event) => {
+    stop(event);
+    if (!banner.contains(event.relatedTarget)) banner.classList.remove("drop-target");
+  });
+  banner.addEventListener("drop", (event) => {
+    stop(event);
+    banner.classList.remove("drop-target");
+    const file = event.dataTransfer?.files?.[0];
+    if (file) uploadFacebookCsv(file);
+  });
+}
+
+async function uploadFacebookCsv(file) {
+  if (state.facebookUploading || state.sample) return;
+  const name = String(file?.name || "").toLowerCase();
+  if (!file || (name && !name.endsWith(".csv") && file.type && !/csv|text\/plain/.test(file.type))) {
+    state.facebookError = "Choose a Meta Business Suite CSV export.";
+    state.facebookNotice = "";
+    renderPage();
+    return;
+  }
+  state.facebookUploading = true;
+  state.facebookError = "";
+  state.facebookNotice = "";
+  renderPage();
+  try {
+    const body = new FormData();
+    body.append("file", file, file.name || "facebook.csv");
+    const response = await fetch("/create/api/facebook-upload", {
+      method: "POST",
+      body,
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) {
+      renderAuth();
+      return;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.facebookError = payload.error || "The CSV could not be uploaded.";
+      return;
+    }
+    state.month = payload.month;
+    const url = new URL(window.location.href);
+    url.searchParams.set("month", state.month);
+    history.replaceState(null, "", url);
+    state.facebookNotice = `Updated ${longMonth(payload.month)} — ${formatInt(payload.summary.postCount)} posts, ${formatInt(payload.summary.views)} views`;
+    await load();
+  } catch {
+    state.facebookError = "The CSV could not be uploaded. Try again in a moment.";
+  } finally {
+    state.facebookUploading = false;
+    if (state.facebook?.status !== "auth") renderPage();
+  }
+}
+
+async function saveRestriction(facebookRestricted) {
+  if (state.sample) {
+    state.settings = { ...state.settings, facebookRestricted };
+    renderPage();
+    return;
+  }
+  state.saving = true;
+  state.settingsError = "";
+  try {
+    const response = await fetch("/create/api/pay-settings", {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ month: state.month, facebookRestricted }),
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) {
+      renderAuth();
+      return;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.settingsError = payload.error || "The restriction setting could not be saved.";
+      state.settings = { ...state.settings, facebookRestricted: !facebookRestricted };
+      renderPage();
+      return;
+    }
+    state.settings = payload;
+    renderPage();
+  } catch {
+    state.settingsError = "The restriction setting could not be saved.";
+    renderPage();
+  } finally {
+    state.saving = false;
+  }
+}
+
+function sampleUmami(month) {
+  const current = currentMonthKey(new Date());
+  return {
+    month,
+    label: longMonth(month),
+    isCurrent: month === current,
+    sites: [
+      { key: "nashville", available: true, stats: { pageviews: SAMPLE.nashville } },
+      { key: "realtn", available: true, stats: { pageviews: SAMPLE.realtn } },
+    ],
+  };
+}
+
+function sampleFacebook(month) {
+  return {
+    month,
+    lastUpdated: "2026-12-18T16:53:00.000Z",
+    lastUpdatedDisplay: "Dec 18, 2026 · 10:53 AM CST",
+    summary: { views: SAMPLE.facebook, postCount: 228 },
+  };
+}
+
+function facebookStamp(snapshot) {
+  if (snapshot?.lastUpdatedDisplay) return snapshot.lastUpdatedDisplay;
+  return manualStamp(snapshot?.lastUpdated || snapshot?.updatedAt);
+}
+
+function updateFootnote(facebook) {
+  const node = document.querySelector("#footnote-copy");
+  if (!node) return;
+  const when = facebook ? `last updated ${facebookStamp(facebook)}` : "no upload for the selected month yet";
+  node.textContent = `Blog numbers are a Umami estimate; final payout uses GA4 (Nashville To Do 317866979, Real Tennessee 550402596). Facebook views are lifetime views of posts published in this month, from the Meta Business Suite CSV (${when}), usually pulled about a week after month end.`;
+}
+
+function line(label, value) {
+  return el("li", {}, [el("span", { text: label }), el("strong", { text: value })]);
+}
+
+function stat(label, value) {
+  return el("div", { class: "stat" }, [
+    el("p", { class: "stat-label", text: label }),
+    el("strong", { text: value }),
+  ]);
+}
+
+function monthFromLocation() {
+  const value = new URLSearchParams(window.location.search).get("month") || "";
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value) ? value : "";
+}
+
+function sampleFromLocation() {
+  return new URLSearchParams(window.location.search).get("sample") === "1";
+}
+
+function monthOptions(selected) {
+  const current = currentMonthKey(new Date());
+  const [year, month] = current.split("-").map(Number);
+  const months = [];
+  for (let i = 0; i < 24; i += 1) {
+    const date = new Date(Date.UTC(year, month - 1 - i, 1));
+    months.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  if (selected && !months.includes(selected)) months.push(selected);
+  return months;
+}
+
+function longMonth(month) {
+  const [year, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" })
+    .format(new Date(Date.UTC(year, m - 1, 1)));
+}
+
+function money(value) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(Number(value) || 0);
+}
+
+function formatInt(value) {
+  return new Intl.NumberFormat("en-US").format(Math.round(Number(value) || 0));
+}
+
+function ordinal(day) {
+  const n = Number(day);
+  const mod = n % 100;
+  if (mod >= 11 && mod <= 13) return `${n}th`;
+  if (n % 10 === 1) return `${n}st`;
+  if (n % 10 === 2) return `${n}nd`;
+  if (n % 10 === 3) return `${n}rd`;
+  return `${n}th`;
+}
+
+function manualStamp(iso) {
+  if (!iso) return "unknown";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIMEZONE,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).formatToParts(new Date(iso));
+  const get = (type) => parts.find((part) => part.type === type)?.value || "";
+  return `${get("month")} ${get("day")}, ${get("year")} · ${get("hour")}:${get("minute")} ${get("dayPeriod")} ${get("timeZoneName")}`.replace(/\s+/g, " ").trim();
+}
+
+function el(tag, attrs = {}, children = []) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = String(value);
+    else node.setAttribute(key, String(value));
+  }
+  for (const child of [].concat(children)) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
