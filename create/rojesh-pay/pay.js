@@ -1,4 +1,5 @@
 import {
+  DEFAULT_RATES,
   FACEBOOK_GOAL,
   NASHVILLE_GOAL,
   PAYEE_NAME,
@@ -6,10 +7,14 @@ import {
   WHAT_IF_SLIDERS,
   assemblePay,
   clampViews,
+  compareWhatIf,
   currentMonthKey,
+  normalizeRates,
+  parseRate,
+  ratesAreDefault,
   recentMonthKeys,
   whatIfDefaults,
-  whatIfPay,
+  whatIfRevenue,
   whatIfSliderMax,
 } from "/js/rojesh-pay.js";
 
@@ -28,14 +33,18 @@ const state = {
   umami: null,
   facebook: null,
   settings: { facebookRestricted: false },
+  rates: { ...DEFAULT_RATES },
   loading: false,
   saving: false,
+  savingRates: false,
   facebookUploading: false,
   facebookNotice: "",
   facebookError: "",
   settingsError: "",
+  ratesError: "",
   whatIf: null,
   whatIfMonth: "",
+  ratesTimer: 0,
 };
 
 boot();
@@ -56,15 +65,17 @@ async function load() {
       state.umami = { status: "ready", data: sampleUmami(month) };
       state.facebook = { status: "ready", data: sampleFacebook(month) };
       state.settings = { facebookRestricted: Boolean(state.settings?.facebookRestricted), month };
+      state.rates = normalizeRates(state.rates);
       renderPage();
       return;
     }
-    const [umami, facebook, settings] = await Promise.all([
+    const [umami, facebook, settings, rates] = await Promise.all([
       fetchUmami(month),
       fetchFacebook(month),
       fetchSettings(month),
+      fetchRates(),
     ]);
-    if (umami.status === "auth" || facebook.status === "auth" || settings.status === "auth") {
+    if (umami.status === "auth" || facebook.status === "auth" || settings.status === "auth" || rates.status === "auth") {
       renderAuth();
       return;
     }
@@ -72,6 +83,13 @@ async function load() {
     state.facebook = facebook;
     state.settings = settings.status === "ready" ? settings.data : { facebookRestricted: false, month };
     if (settings.status === "error") state.settingsError = settings.message || "Pay settings could not be loaded.";
+    if (rates.status === "ready") {
+      state.rates = normalizeRates(rates.data);
+      state.ratesError = "";
+    } else if (rates.status === "error") {
+      state.rates = normalizeRates(state.rates);
+      state.ratesError = rates.message || "Pay rates could not be loaded. Using the values on this page.";
+    }
     renderPage();
   } catch {
     renderTrouble("The pay page could not reach the server.");
@@ -123,6 +141,20 @@ async function fetchSettings(month) {
   const payload = await response.json().catch(() => ({}));
   if (payload.code === "UNAUTHENTICATED") return { status: "auth" };
   if (!response.ok) return { status: "error", message: payload.error || "Pay settings could not be loaded." };
+  return { status: "ready", data: payload };
+}
+
+async function fetchRates() {
+  const response = await fetch("/create/api/pay-rates", {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+    credentials: "same-origin",
+  });
+  const type = response.headers.get("content-type") || "";
+  if (type.includes("text/html") || response.status === 401) return { status: "auth" };
+  const payload = await response.json().catch(() => ({}));
+  if (payload.code === "UNAUTHENTICATED") return { status: "auth" };
+  if (!response.ok) return { status: "error", message: payload.error || "Pay rates could not be loaded." };
   return { status: "ready", data: payload };
 }
 
@@ -319,14 +351,30 @@ function syncWhatIf(pay) {
   state.whatIfMonth = pay.month;
 }
 
-function renderWhatIf(pay) {
-  const defaults = whatIfDefaults(pay);
-  const modeled = whatIfPay({
+function currentWhatIf(pay) {
+  return whatIfRevenue({
     nashvilleViews: state.whatIf.nashville,
     realtnViews: state.whatIf.realtn,
     facebookViews: state.whatIf.facebook,
     facebookRestricted: Boolean(state.settings?.facebookRestricted),
+    rates: state.rates,
   });
+}
+
+function projectedWhatIf(pay) {
+  const defaults = whatIfDefaults(pay);
+  return whatIfRevenue({
+    nashvilleViews: defaults.nashville,
+    realtnViews: defaults.realtn,
+    facebookViews: defaults.facebook,
+    facebookRestricted: Boolean(state.settings?.facebookRestricted),
+    rates: state.rates,
+  });
+}
+
+function renderWhatIf(pay) {
+  const defaults = whatIfDefaults(pay);
+  const modeled = currentWhatIf(pay);
   const reset = el("button", { class: "whatif-reset", type: "button", text: "Reset to projection" });
   reset.addEventListener("click", () => {
     state.whatIf = { ...defaults };
@@ -339,25 +387,134 @@ function renderWhatIf(pay) {
         el("p", { class: "eyebrow", text: "What if" }),
         el("h2", { text: "Model this month’s pay" }),
         el("p", { class: "kicker-line", text: pay.context.isCurrent
-          ? "Sliders start at the projected month-end views. Drag or type a number to see the bonus."
-          : "This month is closed, so sliders start at the actual views. Drag or type a number to see the bonus." }),
+          ? "Sliders start at the projected month-end views. Drag or type a number to see estimated revenue, Rojesh’s pay, and what you keep."
+          : "This month is closed, so sliders start at the actual views. Drag or type a number to see estimated revenue, Rojesh’s pay, and what you keep." }),
       ]),
       reset,
     ]),
     whatIfRow("nashville", NASHVILLE_GOAL, state.whatIf.nashville, modeled.properties.nashville),
     whatIfRow("realtn", REALTN_GOAL, state.whatIf.realtn, modeled.properties.realtn),
     whatIfRow("facebook", FACEBOOK_GOAL, state.whatIf.facebook, modeled.properties.facebook),
-    el("div", { class: "whatif-summary", "aria-live": "polite" }, [
-      el("p", { class: "eyebrow", text: "If these views land" }),
-      el("p", { class: "money", id: "whatif-total", text: money(modeled.total) }),
-      el("p", { class: "note", id: "whatif-total-note", text: whatIfTotalNote(modeled) }),
-      modeled.facebookRestricted
-        ? el("p", { class: "banner warn", id: "whatif-restrict-note", text: "Restriction is on, so the Facebook bonus stays $0 in this model." })
-        : el("p", { class: "note", id: "whatif-restrict-note", text: "Turn on the Real Tennessee Facebook restriction above to model a $0 Facebook bonus." }),
-    ]),
+    renderRatesRow(),
+    renderWhatIfSummary(pay, modeled),
   ]);
   bindWhatIf(card, pay);
+  bindRates(card, pay);
   return card;
+}
+
+function renderRatesRow() {
+  const rates = normalizeRates(state.rates);
+  const reset = el("button", {
+    class: "whatif-reset-rates",
+    type: "button",
+    text: "Reset rates",
+  });
+  if (ratesAreDefault(rates)) reset.disabled = true;
+  return el("div", { class: "whatif-rates" }, [
+    el("div", { class: "whatif-rates-head" }, [
+      el("p", { class: "eyebrow", text: "Rates" }),
+      reset,
+    ]),
+    el("div", { class: "whatif-rates-grid" }, [
+      rateField("nashville", "Nashville To Do blog", rates.nashville, "$ per 1,000 pageviews"),
+      rateField("realtn", "Real Tennessee blog", rates.realtn, "$ per 1,000 pageviews"),
+      rateField("facebook", "Real Tennessee Facebook", rates.facebook, "$ per 1M views"),
+      rateField("otherIncome", "Other monthly income", rates.otherIncome, "Nashville To Do Facebook, Real North Carolina, Stay22, sponsorships"),
+    ]),
+    el("p", { class: "note", text: "Rates stay the same across months. Other income is anything that is not on the sliders." }),
+    state.ratesError ? el("p", { class: "banner warn", id: "whatif-rates-error", text: state.ratesError }) : null,
+  ]);
+}
+
+function rateField(key, label, value, unit) {
+  const id = `whatif-rate-${key}`;
+  return el("div", { class: "whatif-rate" }, [
+    el("label", { for: id, text: label }),
+    el("input", {
+      id,
+      type: "number",
+      min: "0",
+      step: key === "facebook" || key === "otherIncome" ? "0.01" : "0.01",
+      inputmode: "decimal",
+      value: formatRateInput(value),
+      "data-rate": key,
+    }),
+    el("p", { class: "whatif-rate-unit", text: unit }),
+  ]);
+}
+
+function formatRateInput(value) {
+  const parsed = parseRate(value);
+  if (parsed == null) return "0";
+  return String(parsed);
+}
+
+function renderWhatIfSummary(pay, modeled) {
+  const comparison = compareWhatIf(modeled, projectedWhatIf(pay));
+  return el("div", { class: "whatif-summary", "aria-live": "polite" }, [
+    el("p", { class: "eyebrow", text: "If these views land" }),
+    el("div", { class: "whatif-split-stats" }, [
+      summaryStat("Estimated business revenue", money(modeled.revenue), "whatif-revenue"),
+      summaryStat("You’d owe Rojesh", money(modeled.total), "whatif-total"),
+      summaryStat("You keep", money(modeled.keep), "whatif-keep"),
+      summaryStat("Rojesh’s share", shareLabel(modeled.share), "whatif-share"),
+    ]),
+    splitBar(modeled),
+    el("p", { class: "note", id: "whatif-total-note", text: whatIfTotalNote(modeled) }),
+    el("p", { class: "note", id: "whatif-compare", text: comparisonLine(comparison) }),
+    modeled.facebookRestricted
+      ? el("p", { class: "banner warn", id: "whatif-restrict-note", text: "Restriction is on, so the Facebook bonus stays $0 in this model. Facebook views still count toward estimated revenue." })
+      : el("p", { class: "note", id: "whatif-restrict-note", text: "Turn on the Real Tennessee Facebook restriction above to model a $0 Facebook bonus." }),
+    el("p", { class: "note", id: "whatif-estimate-note", text: "Estimate based on your rates. Blog views use Umami; final payout uses GA4. Before taxes and other costs." }),
+  ]);
+}
+
+function summaryStat(label, value, id) {
+  return el("div", { class: "whatif-stat" }, [
+    el("p", { class: "stat-label", text: label }),
+    el("strong", { id, text: value }),
+  ]);
+}
+
+function splitBar(modeled) {
+  const widths = splitWidths(modeled);
+  return el("div", { class: "whatif-split", id: "whatif-split" }, [
+    el("div", {
+      class: "whatif-split-track",
+      role: "img",
+      "aria-label": splitAria(modeled, widths),
+    }, [
+      el("span", { class: "whatif-split-rojesh", id: "whatif-split-rojesh", style: `width:${widths.rojesh}%` }),
+      el("span", { class: "whatif-split-you", id: "whatif-split-you", style: `width:${widths.you}%` }),
+    ]),
+    el("div", { class: "whatif-split-legend" }, [
+      el("span", { text: `Rojesh ${money(modeled.total)}` }),
+      el("span", { text: `You ${money(modeled.keep)}` }),
+    ]),
+  ]);
+}
+
+function splitWidths(modeled) {
+  const revenue = Number(modeled.revenue) || 0;
+  const rojesh = Math.max(0, Number(modeled.total) || 0);
+  if (!(revenue > 0)) {
+    return { rojesh: rojesh > 0 ? 100 : 0, you: 0 };
+  }
+  const rojeshPct = Math.min(100, Math.max(0, (rojesh / revenue) * 100));
+  return { rojesh: rojeshPct, you: Math.max(0, 100 - rojeshPct) };
+}
+
+function splitAria(modeled, widths) {
+  if (!(Number(modeled.revenue) > 0)) {
+    return `Split of estimated revenue: no revenue to divide. Rojesh ${money(modeled.total)}.`;
+  }
+  return `Split of estimated revenue: Rojesh ${Math.round(widths.rojesh)} percent, you ${Math.round(widths.you)} percent.`;
+}
+
+function shareLabel(share) {
+  if (share == null || !Number.isFinite(share)) return "—";
+  return `${Math.round(share * 1000) / 10}%`;
 }
 
 function whatIfRow(key, goal, views, modeled) {
@@ -410,11 +567,26 @@ function whatIfScale(goal, max) {
 }
 
 function whatIfResultLine(modeled) {
-  return `${modeled.tier} · ${money(modeled.earned)} bonus`;
+  return `${modeled.tier} · Est. revenue ${money(modeled.revenue)} · Rojesh bonus ${money(modeled.earned)}`;
 }
 
 function whatIfTotalNote(modeled) {
   return `You’d owe Rojesh ${money(modeled.total)}: $1,300 base + ${money(modeled.bonuses)} bonuses.`;
+}
+
+function comparisonLine(delta) {
+  if (delta.revenue === 0 && delta.rojesh === 0 && delta.keep === 0) {
+    return "vs. projection: same revenue, Rojesh pay, and what you keep.";
+  }
+  return `vs. projection: revenue ${signedMoney(delta.revenue)}, Rojesh ${signedMoney(delta.rojesh)}, you ${signedMoney(delta.keep)}.`;
+}
+
+function signedMoney(value) {
+  const amount = Number(value) || 0;
+  const formatted = money(Math.abs(amount));
+  if (amount > 0) return `+${formatted}`;
+  if (amount < 0) return `-${formatted}`;
+  return formatted;
 }
 
 function bindWhatIf(card, pay) {
@@ -454,12 +626,8 @@ function refreshWhatIfScale(card, key, goal, max) {
 }
 
 function updateWhatIfView(card, pay) {
-  const modeled = whatIfPay({
-    nashvilleViews: state.whatIf.nashville,
-    realtnViews: state.whatIf.realtn,
-    facebookViews: state.whatIf.facebook,
-    facebookRestricted: Boolean(state.settings?.facebookRestricted),
-  });
+  const modeled = currentWhatIf(pay);
+  const comparison = compareWhatIf(modeled, projectedWhatIf(pay));
   for (const key of ["nashville", "realtn", "facebook"]) {
     const goal = key === "nashville" ? NASHVILLE_GOAL : key === "realtn" ? REALTN_GOAL : FACEBOOK_GOAL;
     const valueNode = card.querySelector(`[data-whatif-value="${key}"]`);
@@ -467,10 +635,128 @@ function updateWhatIfView(card, pay) {
     if (valueNode) valueNode.textContent = `${formatInt(state.whatIf[key])} ${goal.unit}`;
     if (resultNode) resultNode.textContent = whatIfResultLine(modeled.properties[key]);
   }
-  const total = card.querySelector("#whatif-total");
-  const note = card.querySelector("#whatif-total-note");
-  if (total) total.textContent = money(modeled.total);
-  if (note) note.textContent = whatIfTotalNote(modeled);
+  setText(card, "#whatif-revenue", money(modeled.revenue));
+  setText(card, "#whatif-total", money(modeled.total));
+  setText(card, "#whatif-keep", money(modeled.keep));
+  setText(card, "#whatif-share", shareLabel(modeled.share));
+  setText(card, "#whatif-total-note", whatIfTotalNote(modeled));
+  setText(card, "#whatif-compare", comparisonLine(comparison));
+  const widths = splitWidths(modeled);
+  const rojeshBar = card.querySelector("#whatif-split-rojesh");
+  const youBar = card.querySelector("#whatif-split-you");
+  const track = card.querySelector(".whatif-split-track");
+  if (rojeshBar) rojeshBar.style.width = `${widths.rojesh}%`;
+  if (youBar) youBar.style.width = `${widths.you}%`;
+  if (track) track.setAttribute("aria-label", splitAria(modeled, widths));
+  const legend = card.querySelector(".whatif-split-legend");
+  if (legend) {
+    legend.replaceChildren(
+      el("span", { text: `Rojesh ${money(modeled.total)}` }),
+      el("span", { text: `You ${money(modeled.keep)}` }),
+    );
+  }
+  const resetRates = card.querySelector(".whatif-reset-rates");
+  if (resetRates) resetRates.disabled = ratesAreDefault(state.rates);
+}
+
+function setText(card, selector, value) {
+  const node = card.querySelector(selector);
+  if (node) node.textContent = value;
+}
+
+function bindRates(card, pay) {
+  const reset = card.querySelector(".whatif-reset-rates");
+  if (reset) {
+    reset.addEventListener("click", () => {
+      state.rates = { ...DEFAULT_RATES };
+      for (const key of ["nashville", "realtn", "facebook", "otherIncome"]) {
+        const input = card.querySelector(`[data-rate="${key}"]`);
+        if (input) input.value = formatRateInput(state.rates[key]);
+      }
+      updateWhatIfView(card, pay);
+      saveRates();
+    });
+  }
+  for (const key of ["nashville", "realtn", "facebook", "otherIncome"]) {
+    const input = card.querySelector(`[data-rate="${key}"]`);
+    if (!input) continue;
+    const apply = () => {
+      const parsed = parseRate(input.value);
+      if (parsed == null) return;
+      state.rates = { ...normalizeRates(state.rates), [key]: parsed };
+      updateWhatIfView(card, pay);
+      queueSaveRates();
+    };
+    input.addEventListener("input", apply);
+    input.addEventListener("change", () => {
+      if (parseRate(input.value) == null) input.value = formatRateInput(state.rates[key]);
+      else apply();
+      saveRates();
+    });
+  }
+}
+
+function queueSaveRates() {
+  window.clearTimeout(state.ratesTimer);
+  state.ratesTimer = window.setTimeout(() => saveRates(), 450);
+}
+
+async function saveRates() {
+  window.clearTimeout(state.ratesTimer);
+  const rates = normalizeRates(state.rates);
+  state.rates = rates;
+  if (state.sample) {
+    state.ratesError = "";
+    return;
+  }
+  state.savingRates = true;
+  try {
+    const response = await fetch("/create/api/pay-rates", {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(rates),
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) {
+      renderAuth();
+      return;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.ratesError = payload.error || "Rates could not be saved. The values on this page are still in use.";
+      refreshRatesError();
+      return;
+    }
+    state.rates = normalizeRates(payload);
+    state.ratesError = "";
+    refreshRatesError();
+  } catch {
+    state.ratesError = "Rates could not be saved. The values on this page are still in use.";
+    refreshRatesError();
+  } finally {
+    state.savingRates = false;
+  }
+}
+
+function refreshRatesError() {
+  const card = app.querySelector(".whatif-card");
+  if (!card) return;
+  const existing = card.querySelector("#whatif-rates-error");
+  if (!state.ratesError) {
+    existing?.remove();
+    return;
+  }
+  if (existing) {
+    existing.textContent = state.ratesError;
+    return;
+  }
+  const rates = card.querySelector(".whatif-rates");
+  if (rates) rates.append(el("p", { class: "banner warn", id: "whatif-rates-error", text: state.ratesError }));
 }
 
 function renderProperty(property, goal, site, blogs) {

@@ -299,6 +299,71 @@
   line-height: 1.4;
 }
 
+.whatif-rates {
+  margin-top: 1.05rem;
+  padding-top: 0.95rem;
+  border-top: 1px solid var(--line);
+}
+
+.whatif-rates-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 0.8rem;
+  align-items: center;
+}
+
+.whatif-reset-rates {
+  min-height: 2.5rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #fff;
+  font-weight: 500;
+}
+
+.whatif-reset-rates:hover:not([disabled]) {
+  border-color: #c9d2e4;
+  background: #f7f9fd;
+}
+
+.whatif-reset-rates[disabled] {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.whatif-rates-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 0.9rem;
+  margin-top: 0.7rem;
+}
+
+.whatif-rate label {
+  display: block;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.whatif-rate input {
+  width: 100%;
+  min-height: 2.6rem;
+  margin-top: 0.3rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.whatif-rate-unit {
+  margin: 0.25rem 0 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
 .whatif-summary {
   margin-top: 1.05rem;
   padding: 0.9rem 0.95rem;
@@ -308,6 +373,65 @@
 
 .whatif-summary .money {
   margin-top: 0.25rem;
+}
+
+.whatif-split-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem;
+  margin-top: 0.7rem;
+}
+
+.whatif-stat {
+  padding: 0.7rem 0.75rem;
+  border-radius: 14px;
+  background: #fff;
+}
+
+.whatif-stat strong {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.whatif-split {
+  margin-top: 0.85rem;
+}
+
+.whatif-split-track {
+  display: flex;
+  overflow: hidden;
+  height: 0.85rem;
+  border-radius: 999px;
+  background: #e3e8f2;
+}
+
+.whatif-split-rojesh,
+.whatif-split-you {
+  display: block;
+  height: 100%;
+}
+
+.whatif-split-rojesh {
+  background: #3556e8;
+}
+
+.whatif-split-you {
+  background: #0c9a86;
+}
+
+.whatif-split-legend {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
 }
 
 .whatif-row.nashville { --site: var(--nash); --site-deep: var(--nash-deep); }
@@ -326,5 +450,10 @@
 
   .whatif-controls input[type="range"] {
     height: 2.9rem;
+  }
+
+  .whatif-rates-grid,
+  .whatif-split-stats {
+    grid-template-columns: 1fr;
   }
 }

@@ -4,27 +4,34 @@ import { describe, it } from "node:test";
 import "./test-polyfill.mjs";
 import worker from "./worker.js";
 import {
+  DEFAULT_RATES,
   FACEBOOK_GOAL,
   NASHVILLE_GOAL,
   REALTN_GOAL,
   assemblePay,
   basePaySchedule,
+  blogRevenue,
   bonusFor,
+  compareWhatIf,
   currentMonthKey,
   daysInMonth,
   describeBonus,
   facebookBonus,
+  facebookRevenue,
   isLeapYear,
   projectViews,
+  ratesKvKey,
   recentMonthKeys,
   secondPayday,
   settingsKvKey,
   whatIfDefaults,
   whatIfPay,
+  whatIfRevenue,
   whatIfSliderMax,
 } from "../js/rojesh-pay.js";
 import { handleDashboardRequest, parseMonthParam } from "./dashboard.js";
 import { handleFacebookGet } from "./facebook-api.js";
+import { handlePayRatesGet } from "./pay-rates.js";
 import { handlePaySettingsGet } from "./pay-settings.js";
 
 describe("rojesh pay bonus math", () => {
@@ -324,6 +331,91 @@ describe("what-if pay model", () => {
   });
 });
 
+describe("what-if revenue estimate", () => {
+  it("uses the default January ad rates", () => {
+    assert.equal(DEFAULT_RATES.nashville, 19.76);
+    assert.equal(DEFAULT_RATES.realtn, 7.41);
+    assert.equal(DEFAULT_RATES.facebook, 205);
+    assert.equal(DEFAULT_RATES.otherIncome, 0);
+    assert.equal(blogRevenue(1_000, DEFAULT_RATES.nashville), 19.76);
+    assert.equal(blogRevenue(1_000, DEFAULT_RATES.realtn), 7.41);
+    assert.equal(facebookRevenue(1_000_000, DEFAULT_RATES.facebook), 205);
+    const modeled = whatIfRevenue({
+      nashvilleViews: 1_000,
+      realtnViews: 1_000,
+      facebookViews: 1_000_000,
+    });
+    assert.equal(modeled.properties.nashville.revenue, 19.76);
+    assert.equal(modeled.properties.realtn.revenue, 7.41);
+    assert.equal(modeled.properties.facebook.revenue, 205);
+    assert.equal(modeled.revenue, 19.76 + 7.41 + 205);
+  });
+
+  it("lands near $5,844 for 137,000 / 34,500 / 14,060,000 views", () => {
+    const modeled = whatIfRevenue({
+      nashvilleViews: 137_000,
+      realtnViews: 34_500,
+      facebookViews: 14_060_000,
+    });
+    const expected = (137_000 / 1000) * 19.76 + (34_500 / 1000) * 7.41 + (14_060_000 / 1_000_000) * 205;
+    assert.equal(modeled.properties.nashville.revenue, (137_000 / 1000) * 19.76);
+    assert.equal(modeled.properties.realtn.revenue, (34_500 / 1000) * 7.41);
+    assert.equal(modeled.properties.facebook.revenue, (14_060_000 / 1_000_000) * 205);
+    assert.equal(modeled.revenue, expected);
+    assert.ok(Math.abs(modeled.revenue - 5844) < 2);
+    assert.equal(modeled.total, 1300);
+    assert.equal(modeled.keep, expected - 1300);
+  });
+
+  it("adds other monthly income on top of the three properties", () => {
+    const modeled = whatIfRevenue({
+      nashvilleViews: 137_000,
+      realtnViews: 34_500,
+      facebookViews: 14_060_000,
+      rates: { ...DEFAULT_RATES, otherIncome: 400 },
+    });
+    const sliderRevenue = (137_000 / 1000) * 19.76 + (34_500 / 1000) * 7.41 + (14_060_000 / 1_000_000) * 205;
+    assert.equal(modeled.otherIncome, 400);
+    assert.equal(modeled.revenue, sliderRevenue + 400);
+    assert.equal(modeled.keep, sliderRevenue + 400 - modeled.total);
+  });
+
+  it("still counts Facebook revenue when restriction zeros the Facebook bonus", () => {
+    const modeled = whatIfRevenue({
+      nashvilleViews: 150_000,
+      realtnViews: 40_000,
+      facebookViews: 17_000_000,
+      facebookRestricted: true,
+    });
+    assert.equal(modeled.properties.facebook.earned, 0);
+    assert.equal(modeled.properties.facebook.revenue, 17 * 205);
+    assert.equal(modeled.bonuses, 65 + 10);
+    assert.equal(modeled.total, 1300 + 65 + 10);
+    assert.equal(
+      modeled.revenue,
+      (150_000 / 1000) * 19.76 + (40_000 / 1000) * 7.41 + 17 * 205,
+    );
+  });
+
+  it("does not show NaN for Rojesh’s share when revenue is zero", () => {
+    const modeled = whatIfRevenue({
+      nashvilleViews: 0,
+      realtnViews: 0,
+      facebookViews: 0,
+      rates: { nashville: 0, realtn: 0, facebook: 0, otherIncome: 0 },
+    });
+    assert.equal(modeled.revenue, 0);
+    assert.equal(modeled.share, null);
+    assert.equal(Number.isNaN(modeled.share), false);
+    assert.equal(modeled.total, 1300);
+    assert.equal(modeled.keep, -1300);
+    const comparison = compareWhatIf(modeled, modeled);
+    assert.equal(comparison.revenue, 0);
+    assert.equal(comparison.rojesh, 0);
+    assert.equal(comparison.keep, 0);
+  });
+});
+
 describe("create gate", () => {
   it("shows the login for /create without a cookie and fails closed without CREATE_PASSWORD", async () => {
     const missing = await worker.fetch(new Request("https://alexhawker.me/create/"), {
@@ -435,6 +527,55 @@ describe("create gate", () => {
     assert.equal((await read.json()).facebookRestricted, true);
   });
 
+  it("rejects pay rates without the create session and stores them globally", async () => {
+    const env = {
+      CREATE_PASSWORD: "create-pass",
+      ROJESH_PASSWORD: "secret-pass",
+      DASHBOARD_KV: mockKv(),
+      ASSETS: assets(),
+    };
+    const anonymous = await worker.fetch(new Request("https://alexhawker.me/create/api/pay-rates"), env);
+    assert.equal(anonymous.status, 401);
+    assert.equal((await anonymous.json()).code, "UNAUTHENTICATED");
+
+    const rojeshCookie = await signInRojesh(env);
+    const rojeshRead = await worker.fetch(new Request("https://alexhawker.me/create/api/pay-rates", {
+      headers: { Cookie: rojeshCookie },
+    }), env);
+    assert.equal(rojeshRead.status, 401);
+
+    const createCookie = await signInCreate(env);
+    const defaults = await worker.fetch(new Request("https://alexhawker.me/create/api/pay-rates", {
+      headers: { Cookie: createCookie },
+    }), env);
+    assert.equal(defaults.status, 200);
+    const defaultBody = await defaults.json();
+    assert.equal(defaultBody.nashville, 19.76);
+    assert.equal(defaultBody.facebook, 205);
+    assert.equal(defaultBody.otherIncome, 0);
+
+    const saved = await worker.fetch(new Request("https://alexhawker.me/create/api/pay-rates", {
+      method: "PUT",
+      headers: {
+        Cookie: createCookie,
+        Origin: "https://alexhawker.me",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ nashville: 20, realtn: 8, facebook: 210, otherIncome: 150 }),
+    }), env);
+    assert.equal(saved.status, 200);
+    const body = await saved.json();
+    assert.equal(body.nashville, 20);
+    assert.equal(body.otherIncome, 150);
+    assert.equal(env.DASHBOARD_KV.store.has(ratesKvKey()), true);
+
+    const loaded = await handlePayRatesGet(
+      new Request("https://alexhawker.me/create/api/pay-rates"),
+      env,
+    );
+    assert.equal((await loaded.json()).realtn, 8);
+  });
+
   it("lets the create session read the existing dashboard and Facebook APIs", async () => {
     const env = {
       CREATE_PASSWORD: "create-pass",
@@ -476,12 +617,20 @@ describe("create pages", () => {
     assert.match(script, /\/create\/api\/dashboard/);
     assert.match(script, /\/create\/api\/facebook-upload/);
     assert.match(script, /\/create\/api\/pay-settings/);
+    assert.match(script, /\/create\/api\/pay-rates/);
     assert.match(script, /Page was restricted this month/);
     assert.match(script, /Reset to projection/);
+    assert.match(script, /Reset rates/);
+    assert.match(script, /Est\. revenue/);
+    assert.match(script, /Estimated business revenue/);
+    assert.match(script, /You keep/);
+    assert.match(script, /Estimate based on your rates/);
     assert.match(script, /No Facebook data for/);
-    assert.match(script, /whatIfPay/);
+    assert.match(script, /whatIfRevenue/);
     assert.match(css, /#app\.wrap \{[\s\S]*gap: 1\.15rem;/);
     assert.match(css, /\.whatif-card/);
+    assert.match(css, /\.whatif-rates/);
+    assert.match(css, /\.whatif-split-track/);
     assert.doesNotMatch(dashboardCss, /#app\.wrap \{[\s\S]*gap: 1\.15rem;/);
   });
 });
