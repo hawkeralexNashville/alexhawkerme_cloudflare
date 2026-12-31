@@ -391,8 +391,10 @@ function whatIfRow(key, goal, views, modeled) {
       el("label", { for: sliderId, text: goal.name }),
       el("span", { class: "whatif-value", "data-whatif-value": key, text: `${formatInt(views)} ${goal.unit}` }),
     ]),
-    el("div", { class: "whatif-controls" }, [slider, number]),
-    whatIfScale(goal, max),
+    el("div", { class: "whatif-controls" }, [
+      el("div", { class: "whatif-slider" }, [slider, whatIfScale(goal, max)]),
+      number,
+    ]),
     el("p", { class: "whatif-legend", text: `Target ${formatInt(goal.tier1.views)} · Stretch ${formatInt(goal.stretch.views)}` }),
     el("p", { class: "whatif-result", "data-whatif-result": key, text: whatIfResultLine(modeled) }),
   ]);
@@ -402,8 +404,8 @@ function whatIfScale(goal, max) {
   const targetPct = max > 0 ? (goal.tier1.views / max) * 100 : 0;
   const stretchPct = max > 0 ? (goal.stretch.views / max) * 100 : 0;
   return el("div", { class: "whatif-scale", "aria-hidden": "true" }, [
-    el("span", { class: "whatif-tick target", style: `left:${targetPct}%`, text: "Target" }),
-    el("span", { class: "whatif-tick stretch", style: `left:${stretchPct}%`, text: "Stretch" }),
+    el("span", { class: "whatif-tick target", style: `left:${targetPct}%`, title: "Target" }),
+    el("span", { class: "whatif-tick stretch", style: `left:${stretchPct}%`, title: "Stretch" }),
   ]);
 }
 
