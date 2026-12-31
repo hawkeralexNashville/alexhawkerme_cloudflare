@@ -3,17 +3,19 @@
  * dashboard API.
  *
  * Workers Static Assets serves the public site directly. wrangler.jsonc
- * sets run_worker_first for /rojesh, /rojesh/*, and /api/*, so this module
- * always runs before those files can be returned. The password is the Worker
- * secret ROJESH_PASSWORD. When that secret is missing, the section stays
- * closed. /rojesh/api/* also requires that cookie. Dashboard reads
- * UMAMI_API_KEY. Facebook uploads and partnership applications write the
- * optional DASHBOARD_KV binding.
+ * sets run_worker_first for /rojesh, /rojesh/*, /create, /create/*, and
+ * /api/*, so this module always runs before those files can be returned.
+ * The password is the Worker secret ROJESH_PASSWORD. When that secret is
+ * missing, the section stays closed. /rojesh/api/* also requires that
+ * cookie, or a valid /create session. Dashboard reads UMAMI_API_KEY.
+ * Facebook uploads and partnership applications write the optional
+ * DASHBOARD_KV binding. /create uses CREATE_PASSWORD; see create-gate.js.
  */
 
 import { handleDashboardRequest, privateJson } from "./dashboard.js";
 import { handleFacebookGet, handleFacebookUpload } from "./facebook-api.js";
 import { handlePartnershipApply } from "./partnership-apply.js";
+import { createSessionFromRequest, handleCreate, isCreatePath } from "./create-gate.js";
 
 const COOKIE_NAME = "rojesh_session";
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 7;
@@ -27,6 +29,20 @@ const PRIVATE_HEADERS = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (isCreatePath(url.pathname)) {
+      try {
+        return await handleCreate(request, env, url);
+      } catch {
+        return new Response("This page could not be opened. Try again in a moment.", {
+          status: 500,
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "Cache-Control": "private, no-store",
+            "X-Robots-Tag": "noindex, nofollow",
+          },
+        });
+      }
+    }
     if (isPublicApiPath(url.pathname)) {
       try {
         return await handlePublicApi(request, env, url);
@@ -229,7 +245,9 @@ function apiPath(pathname) {
 
 async function handleRojeshApi(request, env, secret, url) {
   const token = readCookie(request.headers.get("Cookie"), COOKIE_NAME);
-  if (!(await sessionIsValid(token, secret))) {
+  const rojeshOk = await sessionIsValid(token, secret);
+  const createOk = await createSessionFromRequest(request, env);
+  if (!rojeshOk && !createOk) {
     return privateJson({ error: "Sign in required", code: "UNAUTHENTICATED" }, 401);
   }
 

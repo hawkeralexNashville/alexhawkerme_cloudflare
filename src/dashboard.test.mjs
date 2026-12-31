@@ -1184,6 +1184,7 @@ describe("public card and hub", () => {
     }
 
     assert.doesNotMatch(home, /rojesh/i);
+    assert.doesNotMatch(home, /\/create/i);
     assert.doesNotMatch(css, /rojesh/i);
     assert.doesNotMatch(css, /font-weight:\s*(?:bold|bolder|[7-9]00)/i);
     assert.match(css, /font-weight:\s*600/);

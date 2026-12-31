@@ -1,0 +1,309 @@
+/**
+ * Pure pay math for Rojesh Bhattaari.
+ *
+ * Stretch replaces target. Past stretch there is no cap. Only full
+ * increments count. Restriction on Real Tennessee Facebook zeros that
+ * page's bonus for the month.
+ */
+
+export const TIMEZONE = "America/Chicago";
+export const PAYEE_NAME = "Rojesh Bhattaari";
+export const BASE_MONTHLY = 1300;
+export const BASE_INSTALLMENT = 650;
+
+export const NASHVILLE_GOAL = {
+  key: "nashville",
+  name: "Nashville To Do blog",
+  unit: "pageviews",
+  source: "umami",
+  ga4Property: "317866979",
+  tier1: { views: 150_000, bonus: 65 },
+  stretch: { views: 165_000, bonus: 140 },
+  overage: { views: 1_000, bonus: 5 },
+};
+
+export const REALTN_GOAL = {
+  key: "realtn",
+  name: "Real Tennessee blog",
+  unit: "pageviews",
+  source: "umami",
+  ga4Property: "550402596",
+  tier1: { views: 40_000, bonus: 10 },
+  stretch: { views: 45_000, bonus: 20 },
+  overage: { views: 1_000, bonus: 2 },
+};
+
+export const FACEBOOK_GOAL = {
+  key: "facebook",
+  name: "Real Tennessee Facebook",
+  unit: "views",
+  source: "facebook",
+  tier1: { views: 15_000_000, bonus: 50 },
+  stretch: { views: 16_000_000, bonus: 100 },
+  overage: { views: 1_000_000, bonus: 50 },
+};
+
+export const GOALS = [NASHVILLE_GOAL, REALTN_GOAL, FACEBOOK_GOAL];
+
+export function bonusFor(views, goal) {
+  const raw = Number(views);
+  const safe = Number.isFinite(raw) ? Math.max(0, raw) : 0;
+  const block = goal.overage.views > 0 ? goal.overage.views : 1000;
+  if (safe >= goal.stretch.views) {
+    const steps = Math.floor((safe - goal.stretch.views) / block);
+    return goal.stretch.bonus + steps * goal.overage.bonus;
+  }
+  if (safe >= goal.tier1.views) return goal.tier1.bonus;
+  return 0;
+}
+
+export function describeBonus(views, goal) {
+  const raw = Number(views);
+  const safe = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+  const earned = bonusFor(safe, goal);
+  let status = "none";
+  if (safe >= goal.stretch.views) status = "stretch";
+  else if (safe >= goal.tier1.views) status = "tier1";
+
+  const pastStretch = Math.max(0, safe - goal.stretch.views);
+  const uncappedBonus = status === "stretch" ? earned - goal.stretch.bonus : 0;
+  const block = goal.overage.views > 0 ? goal.overage.views : 1000;
+  let next;
+  if (status === "none") {
+    next = {
+      kind: "tier1",
+      label: "target",
+      views: goal.tier1.views,
+      bonus: goal.tier1.bonus,
+      viewsNeeded: goal.tier1.views - safe,
+    };
+  } else if (status === "tier1") {
+    next = {
+      kind: "stretch",
+      label: "stretch",
+      views: goal.stretch.views,
+      bonus: goal.stretch.bonus,
+      viewsNeeded: goal.stretch.views - safe,
+    };
+  } else {
+    const into = pastStretch % block;
+    const viewsNeeded = into === 0 ? block : block - into;
+    next = {
+      kind: "overage",
+      label: "next increment",
+      views: safe + viewsNeeded,
+      bonus: goal.overage.bonus,
+      viewsNeeded,
+    };
+  }
+
+  return { earned, status, pastStretch, uncappedBonus, next, views: safe };
+}
+
+export function facebookBonus(views, restricted) {
+  if (restricted) {
+    return {
+      earned: 0,
+      status: "restricted",
+      pastStretch: 0,
+      uncappedBonus: 0,
+      next: null,
+      views: Math.max(0, Math.round(Number(views) || 0)),
+      restricted: true,
+    };
+  }
+  return { ...describeBonus(views, FACEBOOK_GOAL), restricted: false };
+}
+
+export function daysInMonth(year, month) {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+export function isLeapYear(year) {
+  return daysInMonth(year, 2) === 29;
+}
+
+export function secondPayday(year, month) {
+  return month === 2 ? daysInMonth(year, 2) : 30;
+}
+
+export function parseMonthKey(value) {
+  const raw = String(value || "").trim();
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) return null;
+  const [year, month] = raw.split("-").map(Number);
+  return { year, month, key: raw };
+}
+
+export function chicagoParts(date) {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone: TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  const bag = {};
+  for (const part of fmt.formatToParts(date)) {
+    if (part.type !== "literal") bag[part.type] = part.value;
+  }
+  return {
+    year: Number(bag.year),
+    month: Number(bag.month),
+    day: Number(bag.day),
+  };
+}
+
+export function currentMonthKey(now = new Date()) {
+  const parts = chicagoParts(now);
+  return `${parts.year}-${String(parts.month).padStart(2, "0")}`;
+}
+
+export function monthContext(month, now = new Date()) {
+  const parsed = parseMonthKey(month);
+  if (!parsed) return null;
+  const today = chicagoParts(now);
+  const current = currentMonthKey(now);
+  const isCurrent = parsed.key === current;
+  const isFuture = parsed.key > current;
+  const days = daysInMonth(parsed.year, parsed.month);
+  const daysElapsed = isCurrent ? today.day : isFuture ? 0 : days;
+  return {
+    month: parsed.key,
+    year: parsed.year,
+    monthNumber: parsed.month,
+    daysInMonth: days,
+    daysElapsed,
+    todayDay: today.day,
+    isCurrent,
+    isClosed: parsed.key < current,
+    isFuture,
+  };
+}
+
+export function projectViews(views, context) {
+  const safe = Math.max(0, Math.round(Number(views) || 0));
+  if (!context || !context.isCurrent) return safe;
+  const elapsed = Number(context.daysElapsed) || 0;
+  const days = Number(context.daysInMonth) || 0;
+  if (!(elapsed > 0) || !(days > 0)) return safe;
+  return Math.round((safe / elapsed) * days);
+}
+
+export function basePaySchedule(month, now = new Date()) {
+  const context = monthContext(month, now);
+  if (!context) return null;
+  const secondDay = secondPayday(context.year, context.monthNumber);
+  const asOfDay = context.isCurrent ? context.todayDay : context.isClosed ? context.daysInMonth : 0;
+  const firstDue = asOfDay >= 15;
+  const secondDue = asOfDay >= secondDay;
+  return {
+    monthly: BASE_MONTHLY,
+    installment: BASE_INSTALLMENT,
+    asOfDay,
+    payments: [
+      {
+        id: "first",
+        label: "First payment",
+        amount: BASE_INSTALLMENT,
+        day: 15,
+        due: firstDue,
+        status: firstDue ? "due" : "upcoming",
+      },
+      {
+        id: "second",
+        label: "Second payment",
+        amount: BASE_INSTALLMENT,
+        day: secondDay,
+        due: secondDue,
+        status: secondDue ? "due" : "upcoming",
+      },
+    ],
+    dueSoFar: (firstDue ? BASE_INSTALLMENT : 0) + (secondDue ? BASE_INSTALLMENT : 0),
+  };
+}
+
+export function propertyPay({ goal, views, projectedViews, restricted = false }) {
+  const current = goal.key === "facebook"
+    ? facebookBonus(views, restricted)
+    : describeBonus(views, goal);
+  const projected = goal.key === "facebook"
+    ? facebookBonus(projectedViews, restricted)
+    : describeBonus(projectedViews, goal);
+  return {
+    key: goal.key,
+    name: goal.name,
+    views: current.views,
+    projectedViews: Math.max(0, Math.round(Number(projectedViews) || 0)),
+    earned: current.earned,
+    projected: projected.earned,
+    status: current.status,
+    next: current.next,
+    restricted: Boolean(restricted && goal.key === "facebook"),
+  };
+}
+
+export function assemblePay({
+  month,
+  now = new Date(),
+  nashvilleViews = 0,
+  realtnViews = 0,
+  facebookViews = 0,
+  facebookRestricted = false,
+  facebookAvailable = true,
+} = {}) {
+  const context = monthContext(month, now);
+  if (!context) return null;
+  const base = basePaySchedule(month, now);
+  const nashvilleProjected = projectViews(nashvilleViews, context);
+  const realtnProjected = projectViews(realtnViews, context);
+  const facebookProjected = projectViews(facebookViews, context);
+
+  const nashville = propertyPay({
+    goal: NASHVILLE_GOAL,
+    views: nashvilleViews,
+    projectedViews: nashvilleProjected,
+  });
+  const realtn = propertyPay({
+    goal: REALTN_GOAL,
+    views: realtnViews,
+    projectedViews: realtnProjected,
+  });
+  const facebook = propertyPay({
+    goal: FACEBOOK_GOAL,
+    views: facebookAvailable ? facebookViews : 0,
+    projectedViews: facebookAvailable ? facebookProjected : 0,
+    restricted: facebookRestricted,
+  });
+  if (!facebookAvailable) {
+    facebook.available = false;
+    facebook.earned = 0;
+    facebook.projected = 0;
+  } else {
+    facebook.available = true;
+  }
+
+  const bonusesSoFar = nashville.earned + realtn.earned + facebook.earned;
+  const bonusesProjected = nashville.projected + realtn.projected + facebook.projected;
+  const totalSoFar = base.dueSoFar + bonusesSoFar;
+  const projectedTotal = BASE_MONTHLY + bonusesProjected;
+  const closedTotal = BASE_MONTHLY + bonusesSoFar;
+
+  return {
+    payee: PAYEE_NAME,
+    month: context.month,
+    context,
+    base,
+    properties: { nashville, realtn, facebook },
+    bonusesSoFar,
+    bonusesProjected,
+    totalSoFar,
+    projectedTotal,
+    closedTotal,
+    facebookRestricted: Boolean(facebookRestricted),
+    facebookAvailable: Boolean(facebookAvailable),
+    isFinal: context.isClosed,
+  };
+}
+
+export function settingsKvKey(month) {
+  return `rojesh_pay_settings:${month}`;
+}
