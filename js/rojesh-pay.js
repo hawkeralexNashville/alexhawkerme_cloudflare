@@ -157,6 +157,18 @@ export function currentMonthKey(now = new Date()) {
   return `${parts.year}-${String(parts.month).padStart(2, "0")}`;
 }
 
+export function recentMonthKeys(now = new Date(), count = 24) {
+  const current = currentMonthKey(now);
+  const [year, month] = current.split("-").map(Number);
+  const months = [];
+  const total = Math.max(1, Math.round(Number(count) || 24));
+  for (let i = 0; i < total; i += 1) {
+    const date = new Date(Date.UTC(year, month - 1 - i, 1));
+    months.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`);
+  }
+  return months;
+}
+
 export function monthContext(month, now = new Date()) {
   const parsed = parseMonthKey(month);
   if (!parsed) return null;
@@ -306,4 +318,69 @@ export function assemblePay({
 
 export function settingsKvKey(month) {
   return `rojesh_pay_settings:${month}`;
+}
+
+export const WHAT_IF_SLIDERS = {
+  nashville: { min: 0, max: 250_000, step: 1_000 },
+  realtn: { min: 0, max: 100_000, step: 1_000 },
+  facebook: { min: 0, max: 30_000_000, step: 100_000 },
+};
+
+export function clampViews(value) {
+  const raw = Number(value);
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.round(raw));
+}
+
+export function whatIfSliderMax(key, views) {
+  const spec = WHAT_IF_SLIDERS[key] || WHAT_IF_SLIDERS.nashville;
+  const safe = clampViews(views);
+  if (safe <= spec.max) return spec.max;
+  return Math.ceil(safe / spec.step) * spec.step;
+}
+
+export function whatIfDefaults(pay) {
+  if (!pay?.properties) {
+    return { nashville: 0, realtn: 0, facebook: 0 };
+  }
+  return {
+    nashville: clampViews(pay.properties.nashville?.projectedViews),
+    realtn: clampViews(pay.properties.realtn?.projectedViews),
+    facebook: pay.facebookAvailable ? clampViews(pay.properties.facebook?.projectedViews) : 0,
+  };
+}
+
+export function tierLabel(status) {
+  if (status === "restricted") return "Restricted";
+  if (status === "stretch") return "Stretch";
+  if (status === "tier1") return "Target";
+  return "Below target";
+}
+
+export function whatIfPay({
+  nashvilleViews = 0,
+  realtnViews = 0,
+  facebookViews = 0,
+  facebookRestricted = false,
+} = {}) {
+  const nashville = describeBonus(clampViews(nashvilleViews), NASHVILLE_GOAL);
+  const realtn = describeBonus(clampViews(realtnViews), REALTN_GOAL);
+  const facebook = facebookBonus(clampViews(facebookViews), facebookRestricted);
+  const bonuses = nashville.earned + realtn.earned + facebook.earned;
+  return {
+    properties: {
+      nashville: { ...nashville, key: "nashville", name: NASHVILLE_GOAL.name, tier: tierLabel(nashville.status) },
+      realtn: { ...realtn, key: "realtn", name: REALTN_GOAL.name, tier: tierLabel(realtn.status) },
+      facebook: {
+        ...facebook,
+        key: "facebook",
+        name: FACEBOOK_GOAL.name,
+        tier: facebookRestricted ? "Restricted" : tierLabel(facebook.status),
+      },
+    },
+    bonuses,
+    base: BASE_MONTHLY,
+    total: BASE_MONTHLY + bonuses,
+    facebookRestricted: Boolean(facebookRestricted),
+  };
 }

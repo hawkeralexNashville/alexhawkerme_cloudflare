@@ -3,8 +3,14 @@ import {
   NASHVILLE_GOAL,
   PAYEE_NAME,
   REALTN_GOAL,
+  WHAT_IF_SLIDERS,
   assemblePay,
+  clampViews,
   currentMonthKey,
+  recentMonthKeys,
+  whatIfDefaults,
+  whatIfPay,
+  whatIfSliderMax,
 } from "/js/rojesh-pay.js";
 
 const TIMEZONE = "America/Chicago";
@@ -28,6 +34,8 @@ const state = {
   facebookNotice: "",
   facebookError: "",
   settingsError: "",
+  whatIf: null,
+  whatIfMonth: "",
 };
 
 boot();
@@ -41,6 +49,8 @@ async function load() {
   state.loading = true;
   const month = state.month || currentMonthKey(new Date());
   state.month = month;
+  state.whatIf = null;
+  state.whatIfMonth = "";
   try {
     if (state.sample) {
       state.umami = { status: "ready", data: sampleUmami(month) };
@@ -118,7 +128,7 @@ async function fetchSettings(month) {
 
 function renderSkeleton() {
   app.replaceChildren(
-    el("div", { class: "skeleton", style: "height:3.2rem;margin-top:1.2rem" }),
+    el("div", { class: "skeleton", style: "height:3.2rem" }),
     el("div", { class: "summary" }, [
       el("div", { class: "skeleton" }),
       el("div", { class: "skeleton" }),
@@ -152,9 +162,9 @@ function renderPage() {
   const facebook = state.facebook?.status === "ready" ? state.facebook.data : null;
   const nashville = blogs?.sites?.find((site) => site.key === "nashville");
   const realtn = blogs?.sites?.find((site) => site.key === "realtn");
-  const nashvilleViews = nashville?.available ? nashville.stats.pageviews : 0;
-  const realtnViews = realtn?.available ? realtn.stats.pageviews : 0;
-  const facebookViews = facebook ? facebook.summary.views : 0;
+  const nashvilleViews = nashville?.available ? clampViews(nashville.stats?.pageviews) : 0;
+  const realtnViews = realtn?.available ? clampViews(realtn.stats?.pageviews) : 0;
+  const facebookViews = facebook ? clampViews(facebook.summary?.views) : 0;
   const facebookAvailable = Boolean(facebook);
   const pay = assemblePay({
     month,
@@ -165,6 +175,11 @@ function renderPage() {
     facebookRestricted: Boolean(state.settings?.facebookRestricted),
     facebookAvailable,
   });
+  if (!pay) {
+    renderTrouble("This month could not be read.");
+    return;
+  }
+  syncWhatIf(pay);
 
   document.title = `${longMonth(month)} · Rojesh pay`;
   const nodes = [
@@ -176,6 +191,7 @@ function renderPage() {
     renderTotals(pay),
     renderBase(pay),
     renderRestrict(pay),
+    renderWhatIf(pay),
     renderProperty(pay.properties.nashville, NASHVILLE_GOAL, nashville, blogs),
     renderProperty(pay.properties.realtn, REALTN_GOAL, realtn, blogs),
     renderFacebookProperty(pay.properties.facebook, facebook),
@@ -297,6 +313,164 @@ function renderRestrict(pay) {
   ]);
 }
 
+function syncWhatIf(pay) {
+  if (state.whatIf && state.whatIfMonth === pay.month) return;
+  state.whatIf = whatIfDefaults(pay);
+  state.whatIfMonth = pay.month;
+}
+
+function renderWhatIf(pay) {
+  const defaults = whatIfDefaults(pay);
+  const modeled = whatIfPay({
+    nashvilleViews: state.whatIf.nashville,
+    realtnViews: state.whatIf.realtn,
+    facebookViews: state.whatIf.facebook,
+    facebookRestricted: Boolean(state.settings?.facebookRestricted),
+  });
+  const reset = el("button", { class: "whatif-reset", type: "button", text: "Reset to projection" });
+  reset.addEventListener("click", () => {
+    state.whatIf = { ...defaults };
+    state.whatIfMonth = pay.month;
+    renderPage();
+  });
+  const card = el("article", { class: "whatif-card" }, [
+    el("div", { class: "whatif-head" }, [
+      el("div", {}, [
+        el("p", { class: "eyebrow", text: "What if" }),
+        el("h2", { text: "Model this month’s pay" }),
+        el("p", { class: "kicker-line", text: pay.context.isCurrent
+          ? "Sliders start at the projected month-end views. Drag or type a number to see the bonus."
+          : "This month is closed, so sliders start at the actual views. Drag or type a number to see the bonus." }),
+      ]),
+      reset,
+    ]),
+    whatIfRow("nashville", NASHVILLE_GOAL, state.whatIf.nashville, modeled.properties.nashville),
+    whatIfRow("realtn", REALTN_GOAL, state.whatIf.realtn, modeled.properties.realtn),
+    whatIfRow("facebook", FACEBOOK_GOAL, state.whatIf.facebook, modeled.properties.facebook),
+    el("div", { class: "whatif-summary", "aria-live": "polite" }, [
+      el("p", { class: "eyebrow", text: "If these views land" }),
+      el("p", { class: "money", id: "whatif-total", text: money(modeled.total) }),
+      el("p", { class: "note", id: "whatif-total-note", text: whatIfTotalNote(modeled) }),
+      modeled.facebookRestricted
+        ? el("p", { class: "banner warn", id: "whatif-restrict-note", text: "Restriction is on, so the Facebook bonus stays $0 in this model." })
+        : el("p", { class: "note", id: "whatif-restrict-note", text: "Turn on the Real Tennessee Facebook restriction above to model a $0 Facebook bonus." }),
+    ]),
+  ]);
+  bindWhatIf(card, pay);
+  return card;
+}
+
+function whatIfRow(key, goal, views, modeled) {
+  const spec = WHAT_IF_SLIDERS[key];
+  const max = whatIfSliderMax(key, Math.max(views, goal.stretch.views));
+  const sliderId = `whatif-${key}`;
+  const numberId = `whatif-${key}-number`;
+  const slider = el("input", {
+    id: sliderId,
+    type: "range",
+    min: String(spec.min),
+    max: String(max),
+    step: String(spec.step),
+    value: String(views),
+    "aria-valuemin": String(spec.min),
+    "aria-valuemax": String(max),
+    "aria-valuenow": String(views),
+    "aria-valuetext": `${formatInt(views)} ${goal.unit}`,
+  });
+  const number = el("input", {
+    id: numberId,
+    type: "number",
+    min: "0",
+    step: "1",
+    inputmode: "numeric",
+    value: String(views),
+    "aria-label": `${goal.name} ${goal.unit}`,
+  });
+  return el("div", { class: `whatif-row ${key}`, "data-whatif": key }, [
+    el("div", { class: "whatif-row-head" }, [
+      el("label", { for: sliderId, text: goal.name }),
+      el("span", { class: "whatif-value", "data-whatif-value": key, text: `${formatInt(views)} ${goal.unit}` }),
+    ]),
+    el("div", { class: "whatif-controls" }, [slider, number]),
+    whatIfScale(goal, max),
+    el("p", { class: "whatif-legend", text: `Target ${formatInt(goal.tier1.views)} · Stretch ${formatInt(goal.stretch.views)}` }),
+    el("p", { class: "whatif-result", "data-whatif-result": key, text: whatIfResultLine(modeled) }),
+  ]);
+}
+
+function whatIfScale(goal, max) {
+  const targetPct = max > 0 ? (goal.tier1.views / max) * 100 : 0;
+  const stretchPct = max > 0 ? (goal.stretch.views / max) * 100 : 0;
+  return el("div", { class: "whatif-scale", "aria-hidden": "true" }, [
+    el("span", { class: "whatif-tick target", style: `left:${targetPct}%`, text: "Target" }),
+    el("span", { class: "whatif-tick stretch", style: `left:${stretchPct}%`, text: "Stretch" }),
+  ]);
+}
+
+function whatIfResultLine(modeled) {
+  return `${modeled.tier} · ${money(modeled.earned)} bonus`;
+}
+
+function whatIfTotalNote(modeled) {
+  return `You’d owe Rojesh ${money(modeled.total)}: $1,300 base + ${money(modeled.bonuses)} bonuses.`;
+}
+
+function bindWhatIf(card, pay) {
+  for (const key of ["nashville", "realtn", "facebook"]) {
+    const slider = card.querySelector(`#whatif-${key}`);
+    const number = card.querySelector(`#whatif-${key}-number`);
+    const apply = (raw, source) => {
+      const views = clampViews(raw);
+      state.whatIf = { ...state.whatIf, [key]: views };
+      state.whatIfMonth = pay.month;
+      const max = whatIfSliderMax(key, Math.max(views, (key === "nashville" ? NASHVILLE_GOAL : key === "realtn" ? REALTN_GOAL : FACEBOOK_GOAL).stretch.views));
+      if (Number(slider.max) !== max) slider.max = String(max);
+      if (source !== "slider") slider.value = String(views);
+      if (source !== "number") number.value = String(views);
+      slider.setAttribute("aria-valuenow", String(views));
+      slider.setAttribute("aria-valuemax", String(max));
+      const goal = key === "nashville" ? NASHVILLE_GOAL : key === "realtn" ? REALTN_GOAL : FACEBOOK_GOAL;
+      slider.setAttribute("aria-valuetext", `${formatInt(views)} ${goal.unit}`);
+      refreshWhatIfScale(card, key, goal, max);
+      updateWhatIfView(card, pay);
+    };
+    slider.addEventListener("input", () => apply(slider.value, "slider"));
+    number.addEventListener("input", () => {
+      if (number.value === "") return;
+      apply(number.value, "number");
+    });
+    number.addEventListener("change", () => apply(number.value === "" ? 0 : number.value, "number"));
+  }
+}
+
+function refreshWhatIfScale(card, key, goal, max) {
+  const row = card.querySelector(`[data-whatif="${key}"]`);
+  const target = row?.querySelector(".whatif-tick.target");
+  const stretch = row?.querySelector(".whatif-tick.stretch");
+  if (target) target.style.left = `${max > 0 ? (goal.tier1.views / max) * 100 : 0}%`;
+  if (stretch) stretch.style.left = `${max > 0 ? (goal.stretch.views / max) * 100 : 0}%`;
+}
+
+function updateWhatIfView(card, pay) {
+  const modeled = whatIfPay({
+    nashvilleViews: state.whatIf.nashville,
+    realtnViews: state.whatIf.realtn,
+    facebookViews: state.whatIf.facebook,
+    facebookRestricted: Boolean(state.settings?.facebookRestricted),
+  });
+  for (const key of ["nashville", "realtn", "facebook"]) {
+    const goal = key === "nashville" ? NASHVILLE_GOAL : key === "realtn" ? REALTN_GOAL : FACEBOOK_GOAL;
+    const valueNode = card.querySelector(`[data-whatif-value="${key}"]`);
+    const resultNode = card.querySelector(`[data-whatif-result="${key}"]`);
+    if (valueNode) valueNode.textContent = `${formatInt(state.whatIf[key])} ${goal.unit}`;
+    if (resultNode) resultNode.textContent = whatIfResultLine(modeled.properties[key]);
+  }
+  const total = card.querySelector("#whatif-total");
+  const note = card.querySelector("#whatif-total-note");
+  if (total) total.textContent = money(modeled.total);
+  if (note) note.textContent = whatIfTotalNote(modeled);
+}
+
 function renderProperty(property, goal, site, blogs) {
   const missing = state.umami?.status !== "ready" || !site?.available;
   const views = missing ? null : property.views;
@@ -359,7 +533,9 @@ function blogMissingNote() {
 }
 
 function facebookMissingNote() {
-  if (state.facebook?.status === "missing") return "No Facebook CSV has been uploaded for this month yet.";
+  if (state.facebook?.status === "missing") {
+    return `No Facebook data for ${longMonth(state.month)} yet. Upload a Meta CSV when you have it.`;
+  }
   if (state.facebook?.status === "error") return state.facebook.message || "The Facebook snapshot could not be read.";
   return "Facebook views aren’t available for this month.";
 }
@@ -371,7 +547,7 @@ function renderFacebookBanner() {
   const stamp = ready
     ? `Facebook last updated: ${facebookStamp(facebook.data)} (manual upload)`
     : missing
-      ? "Facebook: no manual upload yet for this month"
+      ? `Facebook: no data for ${longMonth(state.month)} yet`
       : state.sample
         ? "Facebook sample snapshot"
         : "Facebook snapshot could not be read";
@@ -582,13 +758,7 @@ function sampleFromLocation() {
 }
 
 function monthOptions(selected) {
-  const current = currentMonthKey(new Date());
-  const [year, month] = current.split("-").map(Number);
-  const months = [];
-  for (let i = 0; i < 24; i += 1) {
-    const date = new Date(Date.UTC(year, month - 1 - i, 1));
-    months.push(`${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`);
-  }
+  const months = recentMonthKeys(new Date(), 24);
   if (selected && !months.includes(selected)) months.push(selected);
   return months;
 }
