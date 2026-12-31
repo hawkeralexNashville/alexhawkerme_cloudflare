@@ -320,6 +320,111 @@ export function settingsKvKey(month) {
   return `rojesh_pay_settings:${month}`;
 }
 
+export const RATES_KV_KEY = "rojesh_pay_rates";
+
+export const DEFAULT_RATES = {
+  nashville: 19.76,
+  realtn: 7.41,
+  facebook: 205,
+  otherIncome: 0,
+};
+
+export function ratesKvKey() {
+  return RATES_KV_KEY;
+}
+
+export function parseRate(value) {
+  if (value === "" || value == null) return null;
+  const raw = Number(value);
+  if (!Number.isFinite(raw) || raw < 0) return null;
+  return raw;
+}
+
+export function normalizeRates(input = {}) {
+  const source = input && typeof input === "object" ? input : {};
+  return {
+    nashville: parseRate(source.nashville) ?? DEFAULT_RATES.nashville,
+    realtn: parseRate(source.realtn) ?? DEFAULT_RATES.realtn,
+    facebook: parseRate(source.facebook) ?? DEFAULT_RATES.facebook,
+    otherIncome: parseRate(source.otherIncome) ?? DEFAULT_RATES.otherIncome,
+  };
+}
+
+export function ratesAreDefault(rates) {
+  const normalized = normalizeRates(rates);
+  return (
+    normalized.nashville === DEFAULT_RATES.nashville
+    && normalized.realtn === DEFAULT_RATES.realtn
+    && normalized.facebook === DEFAULT_RATES.facebook
+    && normalized.otherIncome === DEFAULT_RATES.otherIncome
+  );
+}
+
+export function blogRevenue(views, ratePerThousand) {
+  const rate = parseRate(ratePerThousand);
+  if (rate == null) return 0;
+  return (clampViews(views) / 1000) * rate;
+}
+
+export function facebookRevenue(views, ratePerMillion) {
+  const rate = parseRate(ratePerMillion);
+  if (rate == null) return 0;
+  return (clampViews(views) / 1_000_000) * rate;
+}
+
+export function propertyRevenue(key, views, rates = DEFAULT_RATES) {
+  const normalized = normalizeRates(rates);
+  if (key === "facebook") return facebookRevenue(views, normalized.facebook);
+  if (key === "realtn") return blogRevenue(views, normalized.realtn);
+  return blogRevenue(views, normalized.nashville);
+}
+
+export function whatIfRevenue({
+  nashvilleViews = 0,
+  realtnViews = 0,
+  facebookViews = 0,
+  facebookRestricted = false,
+  rates = DEFAULT_RATES,
+} = {}) {
+  const pay = whatIfPay({
+    nashvilleViews,
+    realtnViews,
+    facebookViews,
+    facebookRestricted,
+  });
+  const normalized = normalizeRates(rates);
+  const nashvilleRevenue = blogRevenue(nashvilleViews, normalized.nashville);
+  const realtnRevenue = blogRevenue(realtnViews, normalized.realtn);
+  const facebookRevenueAmount = facebookRevenue(facebookViews, normalized.facebook);
+  const otherIncome = normalized.otherIncome;
+  const revenue = nashvilleRevenue + realtnRevenue + facebookRevenueAmount + otherIncome;
+  const keep = revenue - pay.total;
+  const share = revenue > 0 ? pay.total / revenue : null;
+  return {
+    ...pay,
+    rates: normalized,
+    properties: {
+      nashville: { ...pay.properties.nashville, revenue: nashvilleRevenue },
+      realtn: { ...pay.properties.realtn, revenue: realtnRevenue },
+      facebook: { ...pay.properties.facebook, revenue: facebookRevenueAmount },
+    },
+    otherIncome,
+    revenue,
+    keep,
+    share,
+  };
+}
+
+export function compareWhatIf(modeled, baseline) {
+  const current = modeled || {};
+  const previous = baseline || {};
+  return {
+    revenue: (Number(current.revenue) || 0) - (Number(previous.revenue) || 0),
+    rojesh: (Number(current.total) || 0) - (Number(previous.total) || 0),
+    keep: (Number(current.keep) || 0) - (Number(previous.keep) || 0),
+  };
+}
+
 export const WHAT_IF_SLIDERS = {
   nashville: { min: 0, max: 250_000, step: 1_000 },
   realtn: { min: 0, max: 100_000, step: 1_000 },
