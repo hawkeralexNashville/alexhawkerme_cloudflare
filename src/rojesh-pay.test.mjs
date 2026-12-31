@@ -10,14 +10,22 @@ import {
   assemblePay,
   basePaySchedule,
   bonusFor,
+  currentMonthKey,
   daysInMonth,
   describeBonus,
   facebookBonus,
   isLeapYear,
   projectViews,
+  recentMonthKeys,
   secondPayday,
   settingsKvKey,
+  whatIfDefaults,
+  whatIfPay,
+  whatIfSliderMax,
 } from "../js/rojesh-pay.js";
+import { handleDashboardRequest, parseMonthParam } from "./dashboard.js";
+import { handleFacebookGet } from "./facebook-api.js";
+import { handlePaySettingsGet } from "./pay-settings.js";
 
 describe("rojesh pay bonus math", () => {
   it("pays nothing below target", () => {
@@ -122,6 +130,197 @@ describe("straight-line projection", () => {
     assert.equal(projectViews(50_000, open), 155_000);
     const closed = { isCurrent: false, daysElapsed: 30, daysInMonth: 30 };
     assert.equal(projectViews(50_000, closed), 50_000);
+  });
+});
+
+describe("January rollover", () => {
+  const jan1 = new Date("2027-01-01T18:00:00.000Z");
+  const stillDecember = new Date("2027-01-01T05:30:00.000Z");
+
+  it("treats January 1 in America/Chicago as a new month and keeps December selectable", () => {
+    assert.equal(currentMonthKey(stillDecember), "2026-12");
+    assert.equal(currentMonthKey(jan1), "2027-01");
+    const months = recentMonthKeys(jan1, 24);
+    assert.equal(months[0], "2027-01");
+    assert.equal(months.includes("2026-12"), true);
+    assert.equal(parseMonthParam("2027-01", jan1).month, "2027-01");
+    assert.equal(parseMonthParam("2026-12", jan1).month, "2026-12");
+    assert.equal(parseMonthParam("2027-01", stillDecember).error, "month is in the future");
+  });
+
+  it("shows $0 bonuses and unpaid base on January 1 with one day of views and no Facebook CSV", () => {
+    const pay = assemblePay({
+      month: "2027-01",
+      now: jan1,
+      nashvilleViews: 4_200,
+      realtnViews: 1_100,
+      facebookViews: 0,
+      facebookAvailable: false,
+    });
+    assert.equal(pay.context.isCurrent, true);
+    assert.equal(pay.context.todayDay, 1);
+    assert.equal(pay.base.dueSoFar, 0);
+    assert.equal(pay.base.payments[0].due, false);
+    assert.equal(pay.base.payments[1].due, false);
+    assert.equal(pay.properties.nashville.earned, 0);
+    assert.equal(pay.properties.realtn.earned, 0);
+    assert.equal(pay.properties.facebook.earned, 0);
+    assert.equal(pay.properties.facebook.available, false);
+    assert.equal(pay.bonusesSoFar, 0);
+    assert.equal(pay.totalSoFar, 0);
+    assert.equal(pay.isFinal, false);
+    const december = assemblePay({
+      month: "2026-12",
+      now: jan1,
+      nashvilleViews: 158_420,
+      realtnViews: 41_860,
+      facebookViews: 15_420_000,
+      facebookAvailable: true,
+    });
+    assert.equal(december.context.isClosed, true);
+    assert.equal(december.base.dueSoFar, 1300);
+    assert.equal(december.closedTotal, 1300 + 65 + 10 + 50);
+  });
+
+  it("lets the January APIs load with no Facebook snapshot and default pay settings", async () => {
+    assert.equal(parseMonthParam("", jan1).month, "2027-01");
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url) => {
+      const href = String(url);
+      if (href.includes("/stats")) {
+        return jsonResponse({ pageviews: 4200, visitors: 800, visits: 900, bounces: 10, totaltime: 100 });
+      }
+      if (href.includes("/pageviews")) {
+        return jsonResponse({ pageviews: [{ x: "2027-01-01", y: 4200 }], sessions: [{ x: "2027-01-01", y: 900 }] });
+      }
+      if (href.includes("/metrics") || href.includes("/categories") || href.includes("/posts")) {
+        return jsonResponse([]);
+      }
+      return jsonResponse({});
+    };
+    try {
+      const dashboard = await handleDashboardRequest(
+        new Request("https://alexhawker.me/create/api/dashboard?month=2027-01"),
+        { UMAMI_API_KEY: "k" },
+        jan1,
+      );
+      assert.equal(dashboard.status, 200);
+      const dashBody = await dashboard.json();
+      assert.equal(dashBody.month, "2027-01");
+      assert.equal(dashBody.isCurrent, true);
+      assert.equal(dashBody.sites[0].stats.pageviews, 4200);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+
+    const facebook = await handleFacebookGet(
+      new Request("https://alexhawker.me/create/api/facebook?month=2027-01"),
+      {
+        DASHBOARD_KV: mockKv({
+          "facebook:2026-12": JSON.stringify({
+            month: "2026-12",
+            summary: { views: 15_420_000, postCount: 228 },
+          }),
+        }),
+        ASSETS: {
+          fetch: async () => new Response("missing", { status: 404 }),
+        },
+      },
+      jan1,
+    );
+    assert.equal(facebook.status, 404);
+    assert.equal((await facebook.json()).code, "NOT_FOUND");
+
+    const settings = await handlePaySettingsGet(
+      new Request("https://alexhawker.me/create/api/pay-settings?month=2027-01"),
+      { DASHBOARD_KV: mockKv() },
+      jan1,
+    );
+    assert.equal(settings.status, 200);
+    const body = await settings.json();
+    assert.equal(body.month, "2027-01");
+    assert.equal(body.facebookRestricted, false);
+
+    const decemberFacebook = await handleFacebookGet(
+      new Request("https://alexhawker.me/create/api/facebook?month=2026-12"),
+      {
+        DASHBOARD_KV: mockKv({
+          "facebook:2026-12": JSON.stringify({
+            month: "2026-12",
+            summary: { views: 15_420_000, postCount: 228 },
+          }),
+        }),
+      },
+      jan1,
+    );
+    assert.equal(decemberFacebook.status, 200);
+    assert.equal((await decemberFacebook.json()).month, "2026-12");
+  });
+});
+
+describe("what-if pay model", () => {
+  it("uses the same stretch-replaces-target rules and full increments", () => {
+    const below = whatIfPay({ nashvilleViews: 149_000, realtnViews: 39_000, facebookViews: 14_000_000 });
+    assert.equal(below.properties.nashville.earned, 0);
+    assert.equal(below.properties.nashville.tier, "Below target");
+    assert.equal(below.total, 1300);
+
+    const target = whatIfPay({ nashvilleViews: 150_000, realtnViews: 40_000, facebookViews: 15_000_000 });
+    assert.equal(target.properties.nashville.earned, 65);
+    assert.equal(target.properties.realtn.earned, 10);
+    assert.equal(target.properties.facebook.earned, 50);
+    assert.equal(target.bonuses, 125);
+    assert.equal(target.total, 1425);
+
+    const stretch = whatIfPay({ nashvilleViews: 166_000, realtnViews: 46_000, facebookViews: 17_000_000 });
+    assert.equal(stretch.properties.nashville.earned, 145);
+    assert.equal(stretch.properties.nashville.tier, "Stretch");
+    assert.equal(stretch.properties.realtn.earned, 22);
+    assert.equal(stretch.properties.facebook.earned, 150);
+    assert.equal(stretch.total, 1300 + 145 + 22 + 150);
+  });
+
+  it("zeros the Facebook bonus when restriction is on and keeps typed values unstepped", () => {
+    const restricted = whatIfPay({
+      nashvilleViews: 150_500,
+      realtnViews: 40_000,
+      facebookViews: 17_000_000,
+      facebookRestricted: true,
+    });
+    assert.equal(restricted.properties.nashville.earned, 65);
+    assert.equal(restricted.properties.facebook.earned, 0);
+    assert.equal(restricted.properties.facebook.tier, "Restricted");
+    assert.equal(restricted.total, 1300 + 65 + 10);
+    assert.equal(whatIfSliderMax("nashville", 150_500), 250_000);
+    assert.equal(whatIfSliderMax("nashville", 260_400), 261_000);
+  });
+
+  it("defaults sliders to projected views, or zero Facebook views when the CSV is missing", () => {
+    const open = assemblePay({
+      month: "2026-12",
+      now: new Date("2026-12-18T18:00:00.000Z"),
+      nashvilleViews: 90_000,
+      realtnViews: 20_000,
+      facebookViews: 8_000_000,
+      facebookAvailable: true,
+    });
+    const defaults = whatIfDefaults(open);
+    assert.equal(defaults.nashville, open.properties.nashville.projectedViews);
+    assert.equal(defaults.realtn, open.properties.realtn.projectedViews);
+    assert.equal(defaults.facebook, open.properties.facebook.projectedViews);
+
+    const missing = assemblePay({
+      month: "2027-01",
+      now: new Date("2027-01-01T18:00:00.000Z"),
+      nashvilleViews: 4_200,
+      realtnViews: 1_100,
+      facebookAvailable: false,
+    });
+    assert.deepEqual(whatIfDefaults(missing), {
+      nashville: missing.properties.nashville.projectedViews,
+      realtn: missing.properties.realtn.projectedViews,
+      facebook: 0,
+    });
   });
 });
 
@@ -265,6 +464,8 @@ describe("create pages", () => {
     const hub = readFileSync(new URL("../create/index.html", import.meta.url), "utf8");
     const pay = readFileSync(new URL("../create/rojesh-pay/index.html", import.meta.url), "utf8");
     const script = readFileSync(new URL("../create/rojesh-pay/pay.js", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../create/rojesh-pay/pay.css", import.meta.url), "utf8");
+    const dashboardCss = readFileSync(new URL("../rojesh/monthly-dashboard/dashboard.css", import.meta.url), "utf8");
     assert.doesNotMatch(home, /\/create/i);
     assert.doesNotMatch(home, /rojesh/i);
     assert.match(hub, /noindex, nofollow/);
@@ -276,8 +477,21 @@ describe("create pages", () => {
     assert.match(script, /\/create\/api\/facebook-upload/);
     assert.match(script, /\/create\/api\/pay-settings/);
     assert.match(script, /Page was restricted this month/);
+    assert.match(script, /Reset to projection/);
+    assert.match(script, /No Facebook data for/);
+    assert.match(script, /whatIfPay/);
+    assert.match(css, /#app\.wrap \{[\s\S]*gap: 1\.15rem;/);
+    assert.match(css, /\.whatif-card/);
+    assert.doesNotMatch(dashboardCss, /#app\.wrap \{[\s\S]*gap: 1\.15rem;/);
   });
 });
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
 
 function assets() {
   return {
