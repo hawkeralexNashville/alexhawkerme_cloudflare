@@ -312,23 +312,24 @@ describe("facebook upload history API", () => {
       ASSETS: { fetch: async () => new Response("missing", { status: 404 }) },
     };
 
-    const blocked = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-history?month=2027-01"), env);
+    const blocked = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-history?month=2027-01"), env);
     assert.equal(blocked.status, 401);
 
     const cookie = await signIn(env);
-    const first = await upload(env, cookie, firstCsv, "2027-01-02T18:00:00.000Z");
+    const createCookie = await signInCreate(env);
+    const first = await upload(env, createCookie, firstCsv, "2027-01-02T18:00:00.000Z");
     assert.equal(first.status, 200);
     const firstBody = await first.json();
     assert.equal(firstBody.summary.views, 2000);
 
-    const second = await upload(env, cookie, secondCsv, "2027-01-04T18:00:00.000Z");
+    const second = await upload(env, createCookie, secondCsv, "2027-01-04T18:00:00.000Z");
     assert.equal(second.status, 200);
     assert.equal((await second.json()).summary.views, 4400);
 
     const historyKeys = [...kv.store.keys()].filter((key) => key.startsWith("facebook_history:2027-01:"));
     assert.equal(historyKeys.length, 2);
-    const history = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-history?month=2027-01", {
-      headers: { Cookie: cookie },
+    const history = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-history?month=2027-01", {
+      headers: { Cookie: createCookie },
     }), env);
     assert.equal(history.status, 200);
     const historyBody = await history.json();
@@ -338,10 +339,10 @@ describe("facebook upload history API", () => {
     assert.ok(historyBody.uploads[1].dateRange);
     assert.equal(historyBody.uploads[1].postCount, 2);
 
-    const restore = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-restore", {
+    const restore = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-restore", {
       method: "POST",
       headers: {
-        Cookie: cookie,
+        Cookie: createCookie,
         Origin: "https://alexhawker.me",
         "Content-Type": "application/json",
       },
@@ -354,11 +355,10 @@ describe("facebook upload history API", () => {
     assert.equal(active.summary.views, 2000);
     assert.equal(Number.isFinite(active.summary.projectedViews), true);
 
-    const createCookie = await signInCreate(env);
     const viaCreate = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-history?month=2027-01", {
       headers: { Cookie: createCookie },
     }), env);
-    assert.equal(viaCreate.status, 200);
+    assert.equal(viaCreate.status, 403);
 
     const createHistory = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-history?month=2027-01", {
       headers: { Cookie: createCookie },
@@ -368,7 +368,7 @@ describe("facebook upload history API", () => {
     const rojeshOnCreate = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-history?month=2027-01", {
       headers: { Cookie: cookie },
     }), env);
-    assert.equal(rojeshOnCreate.status, 401);
+    assert.equal(rojeshOnCreate.status, 403);
 
     const pages = await worker.fetch(new Request("https://alexhawker.me/rojesh/monthly-dashboard/"), env);
     assert.equal(pages.status, 200);
@@ -382,10 +382,11 @@ describe("facebook upload history API", () => {
     const kv = mockKv();
     const env = {
       ROJESH_PASSWORD: "secret-pass",
+      CREATE_PASSWORD: "create-pass",
       DASHBOARD_KV: kv,
       ASSETS: { fetch: async () => new Response("missing", { status: 404 }) },
     };
-    const cookie = await signIn(env);
+    const cookie = await signInCreate(env);
     for (let i = 0; i < 21; i += 1) {
       const csv = [HEADER, csvRow(1, "01/01/2027 09:00", 1000 + i)].join("\n");
       const response = await upload(env, cookie, csv);
@@ -465,7 +466,7 @@ async function signInCreate(env) {
 }
 
 async function upload(env, cookie, csv) {
-  return worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+  return worker.fetch(new Request("https://alexhawker.me/create/api/facebook-upload", {
     method: "POST",
     headers: {
       Cookie: cookie,

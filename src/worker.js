@@ -8,12 +8,13 @@
  * The password is the Worker secret ROJESH_PASSWORD. When that secret is
  * missing, the section stays closed. /rojesh/api/* also requires that
  * cookie, or a valid /create session. Dashboard reads UMAMI_API_KEY.
- * Facebook uploads and partnership applications write the optional
- * DASHBOARD_KV binding. /create uses CREATE_PASSWORD; see create-gate.js.
+ * Facebook CSV uploads, history, and restore live under /create only.
+ * Partnership applications write the optional DASHBOARD_KV binding.
+ * /create uses CREATE_PASSWORD; see create-gate.js.
  */
 
-import { handleDashboardRequest, privateJson } from "./dashboard.js";
-import { handleFacebookGet, handleFacebookHistory, handleFacebookRestore, handleFacebookUpload } from "./facebook-api.js";
+import { handleDashboardRequest, privateJson, viewsOnlyDashboard } from "./dashboard.js";
+import { handleFacebookGet } from "./facebook-api.js";
 import { handlePartnershipApply } from "./partnership-apply.js";
 import { createSessionFromRequest, handleCreate, isCreatePath } from "./create-gate.js";
 
@@ -258,14 +259,12 @@ async function handleRojeshApi(request, env, secret, url) {
   if (path === "/rojesh/api/facebook") {
     return handleFacebookGate(request, env);
   }
-  if (path === "/rojesh/api/facebook-upload") {
-    return handleFacebookUploadGate(request, env);
-  }
-  if (path === "/rojesh/api/facebook-history") {
-    return handleFacebookHistoryGate(request, env);
-  }
-  if (path === "/rojesh/api/facebook-restore") {
-    return handleFacebookRestoreGate(request, env);
+  if (
+    path === "/rojesh/api/facebook-upload"
+    || path === "/rojesh/api/facebook-history"
+    || path === "/rojesh/api/facebook-restore"
+  ) {
+    return privateJson({ error: "Forbidden", code: "FORBIDDEN" }, 403);
   }
 
   return privateJson({ error: "Not found", code: "NOT_FOUND" }, 404);
@@ -286,7 +285,7 @@ async function handleDashboardGate(request, env) {
       await response.body?.cancel?.();
       return new Response(null, { status: response.status, headers: response.headers });
     }
-    return response;
+    return viewsOnlyDashboardResponse(response);
   } catch {
     return privateJson(
       { error: "The dashboard could not be built.", code: "DASHBOARD_FAILED" },
@@ -319,75 +318,15 @@ async function handleFacebookGate(request, env) {
   }
 }
 
-async function handleFacebookUploadGate(request, env) {
-  if (request.method !== "POST") {
-    return privateJson(
-      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
-      405,
-      { Allow: "POST" },
-    );
-  }
-  if (!originAllowed(request)) {
-    return privateJson(
-      { error: "This upload did not come from this site.", code: "BAD_ORIGIN" },
-      403,
-    );
-  }
-
+async function viewsOnlyDashboardResponse(response) {
+  const type = response.headers.get("content-type") || "";
+  if (!type.includes("application/json")) return response;
   try {
-    return await handleFacebookUpload(request, env);
+    const payload = await response.json();
+    return privateJson(viewsOnlyDashboard(payload), response.status);
   } catch {
     return privateJson(
-      { error: "The Facebook CSV could not be uploaded.", code: "UPLOAD_FAILED" },
-      500,
-    );
-  }
-}
-
-async function handleFacebookHistoryGate(request, env) {
-  if (request.method !== "GET" && request.method !== "HEAD") {
-    return privateJson(
-      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
-      405,
-      { Allow: "GET, HEAD" },
-    );
-  }
-
-  try {
-    const response = await handleFacebookHistory(request, env);
-    if (request.method === "HEAD") {
-      await response.body?.cancel?.();
-      return new Response(null, { status: response.status, headers: response.headers });
-    }
-    return response;
-  } catch {
-    return privateJson(
-      { error: "Upload history could not be loaded.", code: "HISTORY_FAILED" },
-      500,
-    );
-  }
-}
-
-async function handleFacebookRestoreGate(request, env) {
-  if (request.method !== "POST") {
-    return privateJson(
-      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
-      405,
-      { Allow: "POST" },
-    );
-  }
-  if (!originAllowed(request)) {
-    return privateJson(
-      { error: "This restore did not come from this site.", code: "BAD_ORIGIN" },
-      403,
-    );
-  }
-
-  try {
-    return await handleFacebookRestore(request, env);
-  } catch {
-    return privateJson(
-      { error: "That upload could not be restored.", code: "RESTORE_FAILED" },
+      { error: "The dashboard could not be built.", code: "DASHBOARD_FAILED" },
       500,
     );
   }

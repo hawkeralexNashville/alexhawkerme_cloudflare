@@ -790,6 +790,9 @@ function renderFacebookProperty(property, facebook) {
       : el("p", { class: "money", text: formatInt(property.views) }),
     missing ? null : el("p", { class: "source-note", text: "views this month" }),
     facebook ? el("p", { class: "source-note", text: `Last updated ${facebookStamp(facebook)}` }) : null,
+    el("p", { class: "source-note" }, [
+      el("a", { href: `/create/facebook-uploads/?month=${encodeURIComponent(state.month)}` }, ["Upload or fix Facebook data"]),
+    ]),
     missing ? null : stats(property, FACEBOOK_GOAL),
     missing ? null : facebookProjectionNote(facebook),
     missing ? null : el("p", { class: "note", text: property.restricted ? "Restriction is on, so this bonus stays $0." : nextLine(property, FACEBOOK_GOAL) }),
@@ -858,6 +861,9 @@ function renderFacebookBanner() {
     el("div", { class: "fb-banner-copy" }, [
       el("strong", { text: stamp }),
       el("p", { class: "fb-banner-help", text: "Drop a Meta Business Suite CSV here, or choose Upload CSV." }),
+      el("p", { class: "fb-banner-help" }, [
+        el("a", { href: `/create/facebook-uploads/?month=${encodeURIComponent(state.month)}` }, ["Upload or fix Facebook data"]),
+      ]),
     ]),
     facebookUploadControls(),
   ]);

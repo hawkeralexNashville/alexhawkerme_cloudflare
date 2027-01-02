@@ -688,7 +688,8 @@ describe("dashboard page", () => {
     assert.match(html, /href="\/rojesh\/"/);
     assert.match(html, /action="\/rojesh\/logout"/);
     assert.match(html, /track live through Umami/);
-    assert.match(html, /updated manually from a Meta export/);
+    assert.match(html, /Facebook data last updated/);
+    assert.doesNotMatch(html, /updated manually|Meta export|Upload CSV|Upload history|Restore/);
     assert.match(html, /Final monthly numbers are verified in Google Analytics and Meta/);
     assert.doesNotMatch(html, /restriction-free|GA4/);
     assert.match(html, /\/rojesh\/monthly-dashboard\/dashboard\.css/);
@@ -729,22 +730,16 @@ describe("dashboard page", () => {
     assert.match(script, /16_000_000/);
     assert.match(script, /All Goals/);
     assert.match(script, /Blogs \(Live · Umami\)/);
-    assert.match(script, /No Facebook upload yet for this month/);
-    assert.match(script, /manual upload/);
-    assert.match(script, /Upload CSV/);
-    assert.match(script, /Uploading\.\.\./);
-    assert.match(script, /Upload history/);
-    assert.match(script, /Restore this version/);
+    assert.match(script, /No Facebook data yet for this month/);
+    assert.match(script, /Facebook data last updated/);
+    assert.doesNotMatch(script, /manual upload|Upload CSV|Uploading\.\.\.|Upload history|Restore this version|facebook-upload|facebook-history|facebook-restore/);
     assert.match(script, /Early-month blend|projectionNote/);
     assert.match(script, /\/rojesh\/api\/facebook\?month=/);
-    assert.match(script, /\/rojesh\/api\/facebook-upload/);
-    assert.match(script, /\/rojesh\/api\/facebook-history/);
-    assert.match(script, /\/rojesh\/api\/facebook-restore/);
-    assert.match(css, /\.fb-upload/);
-    assert.match(css, /\.fb-toast/);
+    assert.doesNotMatch(css, /\.fb-upload|\.fb-history|\.fb-restore|\.fb-toast/);
     assert.match(script, /Google Analytics and Meta/);
     assert.doesNotMatch(script, /Rojesh|ROJESH/);
-    assert.doesNotMatch(script, /bonus|payout|signedMoney|restriction-free|sandbox/i);
+    assert.doesNotMatch(script, /bonus|signedMoney|restriction-free|sandbox/i);
+    assert.doesNotMatch(script, /payout timing|bonus payout/i);
     assert.doesNotMatch(css, /font-weight:\s*(?:7|8|9)\d\d/);
     assert.match(css, /font-variant-numeric:\s*tabular-nums/);
     assert.match(css, /\.tick\.baseline/);
@@ -816,7 +811,7 @@ describe("dashboard page", () => {
     assert.match(css, /\.legend-block \.pace-note \{[^}]*font-size:\s*0\.84rem/s);
     assert.match(css, /\.legend-block \.pace-note \{[^}]*font-weight:\s*400/s);
     assert.match(css, /\.legend-block \.pace-note \{[^}]*color:\s*var\(--muted\)/s);
-    assert.doesNotMatch(script, /bonus|payout|signedMoney/i);
+    assert.doesNotMatch(script, /bonus|signedMoney/i);
     assert.doesNotMatch(css, /bonus|payout|\$/i);
     assert.doesNotMatch(html, /bonus|payout|\$/i);
     assert.equal(note.includes("$"), false);
@@ -927,8 +922,8 @@ describe("facebook snapshot API", () => {
     "2,\"Show off your best pictures of Tennessee!\",12/04/2026 09:00,https://www.facebook.com/realtennessee/posts/2,Text,80,70,4,3,0,1,0,0,0.03,0.03",
   ].join("\n");
 
-  it("requires the rojesh cookie for Facebook reads and uploads", async () => {
-    const env = { ROJESH_PASSWORD: "secret-pass", ASSETS: facebookAssets() };
+  it("requires the rojesh cookie for Facebook reads and keeps uploads off the Rojesh API", async () => {
+    const env = { ROJESH_PASSWORD: "secret-pass", CREATE_PASSWORD: "create-pass", ASSETS: facebookAssets() };
     const read = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook?month=2026-12"), env);
     assert.equal(read.status, 401);
     assert.equal((await read.json()).code, "UNAUTHENTICATED");
@@ -940,6 +935,18 @@ describe("facebook snapshot API", () => {
     }), env);
     assert.equal(upload.status, 401);
     assert.equal((await upload.json()).code, "UNAUTHENTICATED");
+
+    const cookie = await signIn(env);
+    const blocked = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+      method: "POST",
+      headers: {
+        Cookie: cookie,
+        Origin: "https://alexhawker.me",
+        "Content-Type": "text/csv",
+      },
+      body: csv,
+    }), env);
+    assert.equal(blocked.status, 403);
   });
 
   it("returns a KV snapshot when present and otherwise falls back to the static file", async () => {
@@ -995,10 +1002,11 @@ describe("facebook snapshot API", () => {
   it("rejects uploads until DASHBOARD_KV is bound, then saves a clean snapshot", async () => {
     const unbound = {
       ROJESH_PASSWORD: "secret-pass",
+      CREATE_PASSWORD: "create-pass",
       ASSETS: facebookAssets(),
     };
-    const unboundCookie = await signIn(unbound);
-    const blocked = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+    const unboundCookie = await signInCreate(unbound);
+    const blocked = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-upload", {
       method: "POST",
       headers: {
         Cookie: unboundCookie,
@@ -1016,11 +1024,12 @@ describe("facebook snapshot API", () => {
     const kv = mockKv();
     const env = {
       ROJESH_PASSWORD: "secret-pass",
+      CREATE_PASSWORD: "create-pass",
       DASHBOARD_KV: kv,
       ASSETS: facebookAssets(),
     };
-    const cookie = await signIn(env);
-    const saved = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+    const cookie = await signInCreate(env);
+    const saved = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-upload", {
       method: "POST",
       headers: {
         Cookie: cookie,
@@ -1047,7 +1056,7 @@ describe("facebook snapshot API", () => {
 
     const form = new FormData();
     form.append("file", new Blob([csv], { type: "text/csv" }), "export.csv");
-    const multipart = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+    const multipart = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-upload", {
       method: "POST",
       headers: {
         Cookie: cookie,
@@ -1058,7 +1067,7 @@ describe("facebook snapshot API", () => {
     assert.equal(multipart.status, 200);
     assert.equal((await multipart.json()).summary.postCount, 2);
 
-    const crossOrigin = await worker.fetch(new Request("https://alexhawker.me/rojesh/api/facebook-upload", {
+    const crossOrigin = await worker.fetch(new Request("https://alexhawker.me/create/api/facebook-upload", {
       method: "POST",
       headers: {
         Cookie: cookie,
@@ -1246,7 +1255,8 @@ describe("Q1 2027 goals page", () => {
     assert.match(html, /Result \/ Bonus/);
     assert.match(html, /\$650/);
     assert.match(html, /35 pieces of original, quality content/);
-    assert.match(html, /restriction-free and monetized/);
+    assert.match(html, /restriction-free/);
+    assert.doesNotMatch(html, /monetiz|revenue|earnings|profitable/i);
     assert.match(html, /href="\/rojesh\/monthly-dashboard\/"/);
     assert.match(html, /href="\/rojesh\/contract\/"/);
     assert.match(html, /Back to Hub/);
@@ -1436,4 +1446,17 @@ async function signIn(env) {
   const cookie = response.headers.get("Set-Cookie") || "";
   assert.match(cookie, /^rojesh_session=/);
   return cookie.split(";")[0];
+}
+
+async function signInCreate(env) {
+  const response = await worker.fetch(new Request("https://alexhawker.me/create/", {
+    method: "POST",
+    headers: {
+      Origin: "https://alexhawker.me",
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ password: "create-pass", next: "/create/" }),
+  }), env);
+  assert.equal(response.status, 303);
+  return (response.headers.get("Set-Cookie") || "").split(";")[0];
 }

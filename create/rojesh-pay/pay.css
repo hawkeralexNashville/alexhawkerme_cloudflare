@@ -1,3 +1,9 @@
+.fb-banner a,
+.source-note a {
+  color: inherit;
+  font-weight: 600;
+}
+
 #app.wrap {
   display: flex;
   flex-direction: column;
