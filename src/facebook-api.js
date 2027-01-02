@@ -1,15 +1,17 @@
 /**
  * Facebook snapshot API for the Pages Dashboard.
  *
- * GET  /rojesh/api/facebook?month=YYYY-MM
- * POST /rojesh/api/facebook-upload
- * GET  /rojesh/api/facebook-history?month=YYYY-MM
- * POST /rojesh/api/facebook-restore
+ * GET  /rojesh/api/facebook?month=YYYY-MM          (Rojesh or create session)
+ * GET  /create/api/facebook?month=YYYY-MM
+ * POST /create/api/facebook-upload                 (create session only)
+ * GET  /create/api/facebook-history?month=YYYY-MM  (create session only)
+ * POST /create/api/facebook-restore                (create session only)
  *
  * Live uploads land in the optional DASHBOARD_KV binding. When that
  * binding is missing, reads fall back to the static monthly JSON.
  * Each successful upload keeps the active `facebook:YYYY-MM` key and
- * also writes a history copy.
+ * also writes a history copy. Reads strip revenue-like keys and never
+ * return the stored growth-curve object.
  */
 
 import { privateJson } from "./dashboard.js";
@@ -28,6 +30,7 @@ import {
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const KV_MISSING_ERROR = "Facebook CSV uploads need a Cloudflare KV namespace. In the Cloudflare dashboard, open Workers & Pages → alexhawkerme-cloudflare → Settings → Bindings, then add a KV namespace named DASHBOARD_KV.";
+const BLOCKED_FACEBOOK_KEY = /earn|monetiz|revenue|stars|\busd\b|\brpm\b|income|payout|growth[_-]?curve/i;
 
 export function facebookKvKey(month) {
   return `facebook:${month}`;
@@ -50,7 +53,7 @@ export async function handleFacebookGet(request, env, now = new Date()) {
       const stored = await env.DASHBOARD_KV.get(facebookKvKey(month.value), "json");
       if (stored && typeof stored === "object") {
         const projected = await withLiveProjection(stored, env, now);
-        return facebookJson({ ...projected, storageConfigured: true });
+        return facebookJson({ ...sanitizeFacebookPayload(projected), storageConfigured: true });
       }
     } catch {
       // A KV read failure falls through to the static snapshot.
@@ -60,7 +63,7 @@ export async function handleFacebookGet(request, env, now = new Date()) {
   const fallback = await readStaticSnapshot(request, env, month.value);
   if (fallback) {
     const projected = await withLiveProjection(fallback, env, now);
-    return facebookJson({ ...projected, storageConfigured: configured });
+    return facebookJson({ ...sanitizeFacebookPayload(projected), storageConfigured: configured });
   }
 
   return facebookJson({
@@ -148,7 +151,7 @@ export async function handleFacebookUpload(request, env, now = new Date()) {
 
   try {
     const saved = await persistUpload(env, snapshot, now);
-    return facebookJson({ ...saved, storageConfigured: true });
+    return facebookJson({ ...sanitizeFacebookPayload(saved), storageConfigured: true });
   } catch {
     return facebookJson({
       error: "The Facebook snapshot could not be saved. Try the upload again.",
@@ -240,7 +243,7 @@ export async function handleFacebookRestore(request, env, now = new Date()) {
     }
     const restored = await withLiveProjection(snapshot, env, now);
     await env.DASHBOARD_KV.put(facebookKvKey(month), JSON.stringify(restored));
-    return facebookJson({ ...restored, storageConfigured: true, restoredFrom: key });
+    return facebookJson({ ...sanitizeFacebookPayload(restored), storageConfigured: true, restoredFrom: key });
   } catch {
     return facebookJson({
       error: "That upload could not be restored. Try again.",
@@ -459,10 +462,22 @@ async function readUpload(request) {
   return { csvText, month: "" };
 }
 
+export function sanitizeFacebookPayload(value) {
+  if (Array.isArray(value)) return value.map((item) => sanitizeFacebookPayload(item));
+  if (!value || typeof value !== "object") return value;
+  const clean = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (BLOCKED_FACEBOOK_KEY.test(key)) continue;
+    clean[key] = sanitizeFacebookPayload(child);
+  }
+  return clean;
+}
+
 function facebookJson(body, status = 200) {
-  return privateJson(body, status, {
+  const clean = sanitizeFacebookPayload(body);
+  return privateJson(clean, status, {
     "Cache-Control": "no-store",
-    "X-Storage-Configured": body.storageConfigured ? "true" : "false",
+    "X-Storage-Configured": clean.storageConfigured ? "true" : "false",
   });
 }
 

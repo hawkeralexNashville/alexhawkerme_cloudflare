@@ -102,6 +102,10 @@ export async function createSessionFromRequest(request, env) {
 async function handleCreateApi(request, env, secret, url) {
   const token = readCookie(request.headers.get("Cookie"), CREATE_COOKIE_NAME);
   if (!(await sessionIsValid(token, secret))) {
+    const path = apiPath(url.pathname);
+    if (isOwnerFacebookWritePath(path) && readCookie(request.headers.get("Cookie"), "rojesh_session")) {
+      return privateJson({ error: "Forbidden", code: "FORBIDDEN" }, 403);
+    }
     return privateJson({ error: "Sign in required", code: "UNAUTHENTICATED" }, 401);
   }
 
@@ -395,6 +399,12 @@ async function handleLogin(request, secret, url) {
 
 function apiPath(pathname) {
   return pathname.endsWith("/") && pathname !== "/create/api/" ? pathname.slice(0, -1) : pathname;
+}
+
+function isOwnerFacebookWritePath(path) {
+  return path === "/create/api/facebook-upload"
+    || path === "/create/api/facebook-history"
+    || path === "/create/api/facebook-restore";
 }
 
 function formAction(pathname) {

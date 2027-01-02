@@ -551,6 +551,49 @@ export function assembleDashboard({ reports, range, queryEnd, generatedAt, warni
   };
 }
 
+const BLOCKED_DASHBOARD_KEY = /earn|monetiz|revenue|stars|\busd\b|\brpm\b|income|payout|bonus/i;
+
+export function viewsOnlyDashboard(payload) {
+  if (!payload || typeof payload !== "object") return payload;
+  const clone = JSON.parse(JSON.stringify(payload));
+  if (clone.summary && typeof clone.summary === "object") {
+    delete clone.summary.earnedBonus;
+    delete clone.summary.projectedBonus;
+  }
+  if (Array.isArray(clone.sites)) {
+    for (const site of clone.sites) {
+      if (!site || typeof site !== "object") continue;
+      delete site.bonus;
+      if (site.goal && typeof site.goal === "object") site.goal = viewsOnlyGoal(site.goal);
+    }
+  }
+  return stripBlockedDashboardKeys(clone);
+}
+
+function viewsOnlyGoal(goal) {
+  const next = {};
+  for (const [key, value] of Object.entries(goal)) {
+    if (BLOCKED_DASHBOARD_KEY.test(key)) continue;
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      next[key] = { views: value.views };
+    } else {
+      next[key] = value;
+    }
+  }
+  return next;
+}
+
+function stripBlockedDashboardKeys(value) {
+  if (Array.isArray(value)) return value.map((item) => stripBlockedDashboardKeys(item));
+  if (!value || typeof value !== "object") return value;
+  const clean = {};
+  for (const [key, child] of Object.entries(value)) {
+    if (BLOCKED_DASHBOARD_KEY.test(key)) continue;
+    clean[key] = stripBlockedDashboardKeys(child);
+  }
+  return clean;
+}
+
 export async function handleDashboardRequest(request, env, now = new Date()) {
   const key = typeof env.UMAMI_API_KEY === "string" ? env.UMAMI_API_KEY.trim() : "";
   if (!key) {

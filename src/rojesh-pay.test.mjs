@@ -611,11 +611,14 @@ describe("create pages", () => {
     assert.doesNotMatch(home, /rojesh/i);
     assert.match(hub, /noindex, nofollow/);
     assert.match(hub, /href="\/create\/rojesh-pay\/"/);
+    assert.match(hub, /href="\/create\/facebook-uploads\/"/);
     assert.match(pay, /noindex, nofollow/);
     assert.match(pay, /Rojesh Bhattaari|Rojesh pay/);
     assert.match(script, /Umami estimate; final payout uses GA4/);
     assert.match(script, /\/create\/api\/dashboard/);
     assert.match(script, /\/create\/api\/facebook-upload/);
+    assert.match(script, /Upload or fix Facebook data/);
+    assert.match(script, /\/create\/facebook-uploads\//);
     assert.match(script, /projectionNote|Early-month blend|Closed month/);
     assert.match(script, /facebookSnapshot/);
     assert.match(script, /\/create\/api\/pay-settings/);
