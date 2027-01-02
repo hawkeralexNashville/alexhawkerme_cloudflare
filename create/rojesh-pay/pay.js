@@ -11,6 +11,7 @@ import {
   currentMonthKey,
   normalizeRates,
   parseRate,
+  projectedPayBreakdown,
   ratesAreDefault,
   recentMonthKeys,
   whatIfDefaults,
@@ -22,9 +23,17 @@ const TIMEZONE = "America/Chicago";
 const app = document.querySelector("#app");
 
 const SAMPLE = {
-  nashville: 158_420,
-  realtn: 41_860,
-  facebook: 15_420_000,
+  nashville: 22_198,
+  nashvilleDaily: [
+    { date: "2027-01-01", pageviews: 18_909 },
+    { date: "2027-01-02", pageviews: 3_289 },
+  ],
+  realtn: 4_682,
+  realtnDaily: [
+    { date: "2027-01-01", pageviews: 3_912 },
+    { date: "2027-01-02", pageviews: 770 },
+  ],
+  facebook: 270_000,
 };
 
 const state = {
@@ -207,6 +216,8 @@ function renderPage() {
     facebookRestricted: Boolean(state.settings?.facebookRestricted),
     facebookAvailable,
     facebookSnapshot: facebook,
+    nashvilleDaily: nashville?.daily || null,
+    realtnDaily: realtn?.daily || null,
   });
   if (!pay) {
     renderTrouble("This month could not be read.");
@@ -221,6 +232,7 @@ function renderPage() {
     renderIntro(pay),
     renderMonthBar(pay),
     renderOwe(pay),
+    renderProjectedBreakdown(pay),
     renderTotals(pay),
     renderBase(pay),
     renderRestrict(pay),
@@ -295,6 +307,99 @@ function breakdown(pay) {
   ]);
 }
 
+function renderProjectedBreakdown(pay) {
+  const breakdown = projectedPayBreakdown(pay);
+  if (!breakdown) return null;
+  const table = el("table", { class: "breakdown-table" }, [
+    el("caption", { class: "sr-only", text: "Where the projected total comes from" }),
+    el("thead", {}, [
+      el("tr", {}, [
+        el("th", { scope: "col", text: "Property" }),
+        el("th", { scope: "col", text: "Views so far" }),
+        el("th", { scope: "col", text: "Projected month-end" }),
+        el("th", { scope: "col", text: "Tier reached" }),
+        el("th", { scope: "col", text: "How the bonus is calculated" }),
+        el("th", { scope: "col", text: "Earned so far" }),
+        el("th", { scope: "col", text: "Projected bonus" }),
+      ]),
+    ]),
+    el("tbody", {}, breakdown.rows.map((row) => breakdownRow(row))),
+    el("tfoot", {}, [
+      footRow("Base", money(breakdown.base)),
+      footRow("Bonuses total", money(breakdown.bonuses)),
+      footRow("Projected total", money(breakdown.total)),
+    ]),
+  ]);
+  return el("section", { class: "breakdown-card", "aria-label": "Where the projected total comes from" }, [
+    el("p", { class: "eyebrow", text: "Projected total" }),
+    el("h2", { text: "Where the projected total comes from" }),
+    el("div", { class: "breakdown-scroll" }, [table]),
+    el("div", { class: "breakdown-cards" }, [
+      ...breakdown.rows.map((row) => breakdownCard(row)),
+      el("article", { class: "breakdown-foot-card" }, [
+        footLine("Base", money(breakdown.base)),
+        footLine("Bonuses total", money(breakdown.bonuses)),
+        footLine("Projected total", money(breakdown.total)),
+      ]),
+    ]),
+  ]);
+}
+
+function breakdownRow(row) {
+  return el("tr", { class: row.key }, [
+    el("th", { scope: "row" }, [
+      el("span", { class: "breakdown-name", text: row.name }),
+      row.sourceNote ? el("span", { class: "breakdown-source", text: row.key === "facebook" ? row.sourceNote : "Umami estimate; payout uses GA4" }) : null,
+    ]),
+    el("td", { text: formatInt(row.views) }),
+    el("td", {}, [
+      el("span", { class: "breakdown-projected", text: formatInt(row.projectedViews) }),
+      row.projectionNote ? el("span", { class: "breakdown-method", text: row.projectionNote }) : null,
+    ]),
+    el("td", { text: row.tier }),
+    el("td", { class: "breakdown-formula", text: row.formula }),
+    el("td", { text: money(row.earned) }),
+    el("td", { text: row.restricted ? "$0 (restricted)" : money(row.projected) }),
+  ]);
+}
+
+function breakdownCard(row) {
+  return el("article", { class: `breakdown-row-card ${row.key}` }, [
+    el("h3", { text: row.name }),
+    row.sourceNote ? el("p", { class: "breakdown-source", text: row.key === "facebook" ? row.sourceNote : "Umami estimate; payout uses GA4" }) : null,
+    el("dl", {}, [
+      breakdownFact("Views so far", formatInt(row.views)),
+      breakdownFact("Projected month-end", formatInt(row.projectedViews)),
+      breakdownFact("Tier reached", row.tier),
+      breakdownFact("How the bonus is calculated", row.formula),
+      breakdownFact("Earned so far", money(row.earned)),
+      breakdownFact("Projected bonus", row.restricted ? "$0 (restricted)" : money(row.projected)),
+    ]),
+    row.projectionNote ? el("p", { class: "breakdown-method", text: row.projectionNote }) : null,
+  ]);
+}
+
+function breakdownFact(label, value) {
+  return el("div", { class: "breakdown-fact" }, [
+    el("dt", { text: label }),
+    el("dd", { text: value }),
+  ]);
+}
+
+function footRow(label, value) {
+  return el("tr", {}, [
+    el("th", { scope: "row", colspan: "6", text: label }),
+    el("td", { text: value }),
+  ]);
+}
+
+function footLine(label, value) {
+  return el("p", { class: "breakdown-foot-line" }, [
+    el("span", { text: label }),
+    el("span", { text: value }),
+  ]);
+}
+
 function renderTotals(pay) {
   return el("section", { class: "totals", "aria-label": "Pay totals" }, [
     el("article", { class: "total-card" }, [
@@ -307,7 +412,7 @@ function renderTotals(pay) {
       el("p", { class: "eyebrow", text: "Pace" }),
       el("h2", { text: "Projected total" }),
       el("p", { class: "money", text: money(pay.projectedTotal) }),
-      el("p", { class: "note", text: `$1,300 base + ${money(pay.bonusesProjected)} projected bonuses.` }),
+      el("p", { class: "note", text: `$1,300 base + ${money(pay.bonusesProjected)} projected bonuses. The breakdown above shows each property.` }),
     ]),
   ]);
 }
@@ -772,10 +877,17 @@ function renderProperty(property, goal, site, blogs) {
       : el("p", { class: "money", text: formatInt(views) }),
     missing ? null : el("p", { class: "source-note", text: `${goal.unit} this month` }),
     missing ? null : stats(property, goal),
+    missing ? null : blogProjectionNote(property),
     missing ? null : el("p", { class: "note", text: nextLine(property, goal) }),
-    blogs?.isCurrent === false && !missing
-      ? el("p", { class: "source-note", text: "Closed month: projected views equal the actual total." })
-      : null,
+  ]);
+}
+
+function blogProjectionNote(property) {
+  const note = property?.projection?.note;
+  if (!note) return null;
+  return el("p", { class: "source-note projection-note" }, [
+    el("strong", { text: `${property.projection.label || "Early-month blend"}. ` }),
+    note,
   ]);
 }
 
@@ -1011,27 +1123,62 @@ async function saveRestriction(facebookRestricted) {
 
 function sampleUmami(month) {
   const current = currentMonthKey(new Date());
+  const holiday = month === "2027-01";
   return {
     month,
     label: longMonth(month),
     isCurrent: month === current,
     sites: [
-      { key: "nashville", available: true, stats: { pageviews: SAMPLE.nashville } },
-      { key: "realtn", available: true, stats: { pageviews: SAMPLE.realtn } },
+      {
+        key: "nashville",
+        available: true,
+        stats: { pageviews: holiday ? SAMPLE.nashville : 158_420 },
+        daily: holiday ? SAMPLE.nashvilleDaily : null,
+      },
+      {
+        key: "realtn",
+        available: true,
+        stats: { pageviews: holiday ? SAMPLE.realtn : 41_860 },
+        daily: holiday ? SAMPLE.realtnDaily : null,
+      },
     ],
   };
 }
 
 function sampleFacebook(month) {
+  if (month === "2027-01") {
+    return {
+      month,
+      lastUpdated: "2027-01-02T16:00:00.000Z",
+      lastUpdatedDisplay: "Jan 2, 2027 · 10:00 AM CST",
+      updatedAt: "2027-01-02T10:00:00-06:00",
+      summary: {
+        views: SAMPLE.facebook,
+        postCount: 2,
+        daysCovered: 2,
+        daysInMonth: 31,
+        projectedViews: 13_000_000,
+        projectionMethod: "early-month-blend",
+        projectionLabel: "Early-month blend",
+        projectionNote: "Early-month estimate: blends your usual 13M month with the pace of posts that are at least 2 days old. It leans on actual pace as the month fills in.",
+        blendWeight: 0,
+        maturedDays: 0,
+      },
+      posts: [
+        { id: "1", permalink: "https://www.facebook.com/realtennessee/posts/1", publishTime: "2027-01-01T09:00:00-06:00", date: "2027-01-01", views: 180_000 },
+        { id: "2", permalink: "https://www.facebook.com/realtennessee/posts/2", publishTime: "2027-01-02T08:00:00-06:00", date: "2027-01-02", views: 90_000 },
+      ],
+    };
+  }
   return {
     month,
     lastUpdated: "2026-12-18T16:53:00.000Z",
     lastUpdatedDisplay: "Dec 18, 2026 · 10:53 AM CST",
     updatedAt: "2026-12-18T16:53:00.000Z",
     summary: {
-      views: SAMPLE.facebook,
+      views: 15_420_000,
       postCount: 228,
-      projectedViews: SAMPLE.facebook,
+      projectedViews: 15_420_000,
       projectionMethod: "closed",
       projectionLabel: "Closed month",
       projectionNote: "Closed month: projected views equal the actual total.",

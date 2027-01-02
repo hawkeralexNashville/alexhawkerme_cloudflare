@@ -13,6 +13,8 @@
  *   Facebook views: 15,000,000 → +$50, 16,000,000 → +$100, then +$50 per extra 1,000,000
  */
 
+import { projectBlogMonth } from "../js/blog-projection.js";
+
 const TIMEZONE = "America/Chicago";
 const UMAMI_ORIGIN = "https://api.umami.is";
 const UMAMI_TTL_SECONDS = 15 * 60;
@@ -453,11 +455,17 @@ export function parseMonthParam(value, now) {
   return { month: raw };
 }
 
-export function projectPageviews(pageviews, range) {
-  const views = Math.max(0, Math.round(num(pageviews)));
-  if (!range.isCurrent) return views;
-  if (!(range.elapsedMs > 0) || !(range.monthMs > 0)) return views;
-  return Math.round(views * (range.monthMs / range.elapsedMs));
+export function projectPageviews(pageviews, range, { daily = null, baselineViews = 0 } = {}) {
+  return projectBlogMonth({
+    views: pageviews,
+    daily,
+    baselineViews,
+    context: {
+      isCurrent: Boolean(range?.isCurrent),
+      todayDay: range?.today,
+      daysInMonth: range?.daysInMonth,
+    },
+  }).projectedViews;
 }
 
 export function dailyAverage(pageviews, range) {
@@ -502,7 +510,18 @@ export function buildSiteReport({ site, stats, series, metrics, wpPosts, wpCateg
     bounces: count(stats?.bounces),
     totaltime: count(stats?.totaltime),
   };
-  const projectedPageviews = projectPageviews(safeStats.pageviews, range);
+  const daily = buildDailySeries(series, range);
+  const projection = projectBlogMonth({
+    views: safeStats.pageviews,
+    daily,
+    baselineViews: site.goal?.baseline?.views,
+    context: {
+      isCurrent: range.isCurrent,
+      todayDay: range.today,
+      daysInMonth: range.daysInMonth,
+    },
+  });
+  const projectedPageviews = projection.projectedViews;
   const bonus = describeBonus(safeStats.pageviews, site.goal);
   const posts = rankPosts({ site, metrics, wpPosts, wpCategories, pageviews: safeStats.pageviews });
   return {
@@ -514,11 +533,16 @@ export function buildSiteReport({ site, stats, series, metrics, wpPosts, wpCateg
     stats: safeStats,
     dailyAverage: dailyAverage(safeStats.pageviews, range),
     projectedPageviews,
+    projectionMethod: projection.method,
+    projectionLabel: projection.label,
+    projectionNote: projection.note,
+    blendWeight: projection.blendWeight,
+    completedDays: projection.completedDays,
     bonus: {
       ...bonus,
       projected: bonusFor(projectedPageviews, site.goal),
     },
-    daily: buildDailySeries(series, range),
+    daily,
     posts,
     categories: aggregateCategories(posts.filter((post) => post.matched), safeStats.pageviews),
   };

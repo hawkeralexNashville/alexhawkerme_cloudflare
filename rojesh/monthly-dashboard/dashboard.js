@@ -477,10 +477,10 @@ function goalCard(site, data) {
     ]),
     el("p", { class: "need", text: needLine(site) }),
     el("p", { class: "fine", text: paceLine(site, data) }),
-    site.projectionNote
+    blogProjectionNote(site)
       ? el("p", { class: "fine projection-note" }, [
         site.projectionLabel ? el("strong", { text: `${site.projectionLabel}. ` }) : null,
-        site.projectionNote,
+        blogProjectionNote(site),
       ])
       : null,
     site.lastUpdated ? el("p", { class: "fine", text: `Last updated ${site.lastUpdated}` }) : null,
@@ -717,6 +717,12 @@ function dailyChart(days, site, data, tip) {
     show(Math.min(days.length - 1, Math.max(0, next)), null);
   });
   return svg;
+}
+
+function blogProjectionNote(site) {
+  if (site?.projectionNote) return site.projectionNote;
+  if (!site || site.key === "facebook") return "";
+  return "Early-month blend: completed-day pace mixed with the usual month. Today’s partial day is left out of the pace.";
 }
 
 function goalStats(site) {
