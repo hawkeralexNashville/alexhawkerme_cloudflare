@@ -6,7 +6,7 @@
  * page's bonus for the month.
  */
 
-import { applyFacebookProjection, projectFacebookMonth } from "../src/facebook-projection.js";
+import { applyFacebookProjection, projectFacebookMonth } from "./facebook-projection.js";
 
 export const TIMEZONE = "America/Chicago";
 export const PAYEE_NAME = "Rojesh Bhattaari";

@@ -16,7 +16,7 @@ import {
   facebookHistoryKey,
   pruneHistoryIndex,
   projectFacebookMonth,
-} from "./facebook-projection.js";
+} from "../js/facebook-projection.js";
 import { assemblePay, projectFacebookViews } from "../js/rojesh-pay.js";
 
 const HEADER = "Post ID,Title,Publish time,Permalink,Post type,Views,Viewers,Interactions,Reactions,Comments,Shares,Saves,Net follows,Approximate earnings (USD)";

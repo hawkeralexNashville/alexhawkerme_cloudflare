@@ -24,7 +24,7 @@ import {
   facebookHistoryPrefix,
   historyRecordFromSnapshot,
   pruneHistoryIndex,
-} from "./facebook-projection.js";
+} from "../js/facebook-projection.js";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const KV_MISSING_ERROR = "Facebook CSV uploads need a Cloudflare KV namespace. In the Cloudflare dashboard, open Workers & Pages → alexhawkerme-cloudflare → Settings → Bindings, then add a KV namespace named DASHBOARD_KV.";

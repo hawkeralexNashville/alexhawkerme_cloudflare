@@ -6,7 +6,7 @@
  * snapshot: the dashboard reports views only.
  */
 
-import { applyFacebookProjection } from "./facebook-projection.js";
+import { applyFacebookProjection } from "../js/facebook-projection.js";
 
 const TIMEZONE = "America/Chicago";
 const TOP_POSTS = 30;

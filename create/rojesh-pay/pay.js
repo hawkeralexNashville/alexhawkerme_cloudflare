@@ -801,8 +801,8 @@ function facebookProjectionNote(facebook) {
   const note = facebook?.summary?.projectionNote
     || "Early-month estimate: blends your usual 13M month with the pace of posts that are at least 2 days old. It leans on actual pace as the month fills in.";
   return el("p", { class: "source-note projection-note" }, [
-    el("strong", { text: label }),
-    ` ${note}`,
+    el("strong", { text: `${label}. ` }),
+    note,
   ]);
 }
 
