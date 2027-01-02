@@ -289,12 +289,10 @@ describe("America/Chicago month windows", () => {
 
   it("projects the current pace and leaves a closed month unchanged", () => {
     const current = monthRange("2026-12", NOW);
-    const start = Date.parse("2026-12-01T06:00:00.000Z");
-    const monthEnd = Date.parse("2027-01-01T06:00:00.000Z");
-    const expected = Math.round(100_000 * ((monthEnd - start) / (NOW.getTime() - start)));
-    assert.equal(projectPageviews(100_000, current), expected);
-    assert.equal(projectPageviews(100_000, monthRange("2026-11", NOW)), 100_000);
+    const expected = projectPageviews(100_000, current, { baselineViews: NASH.goal.baseline.views });
+    assert.equal(projectPageviews(100_000, monthRange("2026-11", NOW), { baselineViews: NASH.goal.baseline.views }), 100_000);
     assert.equal(dailyAverage(30_000, monthRange("2026-11", NOW)), 1000);
+    assert.ok(expected >= 100_000);
 
     const ahead = assembleDashboard({
       reports: [
@@ -308,7 +306,9 @@ describe("America/Chicago month windows", () => {
     });
     assert.equal(ahead.summary.pageviews, 120_000);
     assert.equal(ahead.summary.earnedBonus, 0);
-    assert.equal(ahead.summary.projectedBonus, bonusFor(expected, NASH.goal));
+    assert.equal(ahead.summary.projectedBonus, bonusFor(ahead.sites[0].projectedPageviews, NASH.goal) + bonusFor(ahead.sites[1].projectedPageviews, REAL.goal));
+    assert.equal(ahead.sites[0].projectedPageviews, expected);
+    assert.match(ahead.sites[0].projectionNote, /Blend:|usual/);
     assert.equal(ahead.isCurrent, true);
   });
 
@@ -734,6 +734,7 @@ describe("dashboard page", () => {
     assert.match(script, /Facebook data last updated/);
     assert.doesNotMatch(script, /manual upload|Upload CSV|Uploading\.\.\.|Upload history|Restore this version|facebook-upload|facebook-history|facebook-restore/);
     assert.match(script, /Early-month blend|projectionNote/);
+    assert.match(script, /completed-day pace|usual month/);
     assert.match(script, /\/rojesh\/api\/facebook\?month=/);
     assert.doesNotMatch(css, /\.fb-upload|\.fb-history|\.fb-restore|\.fb-toast/);
     assert.match(script, /Google Analytics and Meta/);

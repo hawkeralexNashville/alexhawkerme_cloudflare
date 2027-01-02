@@ -268,7 +268,7 @@ describe("learned growth curve", () => {
 });
 
 describe("pay page Facebook projection", () => {
-  it("uses the matured-day blend for Facebook while blogs stay straight-line", () => {
+  it("uses the matured-day blend for Facebook and the completed-day blend for blogs", () => {
     const snapshot = {
       month: "2027-01",
       updatedAt: "2027-01-02T12:00:00-06:00",
@@ -284,9 +284,16 @@ describe("pay page Facebook projection", () => {
       realtnViews: 2_000,
       facebookViews: 270_000,
       facebookSnapshot: snapshot,
+      nashvilleDaily: [
+        { date: "2027-01-01", pageviews: 7_000 },
+        { date: "2027-01-02", pageviews: 3_000 },
+      ],
     });
     assert.equal(pay.properties.facebook.projectedViews, FACEBOOK_BASELINE_VIEWS);
-    assert.equal(pay.properties.nashville.projectedViews, Math.round((10_000 / 2) * 31));
+    const pace = 7_000 * 31;
+    const weight = 1 / 14;
+    const expected = Math.max(10_000, Math.round(weight * pace + (1 - weight) * 135_000));
+    assert.equal(pay.properties.nashville.projectedViews, expected);
   });
 });
 

@@ -19,7 +19,10 @@ import {
   facebookBonus,
   facebookRevenue,
   isLeapYear,
+  bonusFormula,
   projectViews,
+  projectedPayBreakdown,
+  tierReachedLabel,
   ratesKvKey,
   recentMonthKeys,
   secondPayday,
@@ -131,12 +134,12 @@ describe("base pay calendar", () => {
   });
 });
 
-describe("straight-line projection", () => {
-  it("projects current-month views from daily pace and uses actuals for a closed month", () => {
-    const open = { isCurrent: true, daysElapsed: 10, daysInMonth: 31 };
-    assert.equal(projectViews(50_000, open), 155_000);
-    const closed = { isCurrent: false, daysElapsed: 30, daysInMonth: 30 };
-    assert.equal(projectViews(50_000, closed), 50_000);
+describe("blog baseline blend", () => {
+  it("uses the usual-month baseline on day 1 and actuals for a closed month", () => {
+    const day1 = { isCurrent: true, todayDay: 1, daysElapsed: 1, daysInMonth: 31 };
+    assert.equal(projectViews(4_200, day1, { baselineViews: NASHVILLE_GOAL.baseline.views }), 135_000);
+    const closed = { isCurrent: false, todayDay: 31, daysElapsed: 31, daysInMonth: 31 };
+    assert.equal(projectViews(50_000, closed, { baselineViews: NASHVILLE_GOAL.baseline.views }), 50_000);
   });
 });
 
@@ -615,6 +618,10 @@ describe("create pages", () => {
     assert.match(pay, /noindex, nofollow/);
     assert.match(pay, /Rojesh Bhattaari|Rojesh pay/);
     assert.match(script, /Umami estimate; final payout uses GA4/);
+    assert.match(script, /Where the projected total comes from/);
+    assert.match(script, /Umami estimate; payout uses GA4/);
+    assert.match(css, /\.breakdown-card/);
+    assert.match(css, /\.breakdown-cards/);
     assert.match(script, /\/create\/api\/dashboard/);
     assert.match(script, /\/create\/api\/facebook-upload/);
     assert.match(script, /Upload or fix Facebook data/);

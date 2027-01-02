@@ -6,7 +6,8 @@
  * page's bonus for the month.
  */
 
-import { applyFacebookProjection, projectFacebookMonth } from "./facebook-projection.js";
+import { applyFacebookProjection, FACEBOOK_BASELINE_VIEWS, projectFacebookMonth } from "./facebook-projection.js";
+import { projectBlogMonth } from "./blog-projection.js";
 
 export const TIMEZONE = "America/Chicago";
 export const PAYEE_NAME = "Rojesh Bhattaari";
@@ -19,6 +20,7 @@ export const NASHVILLE_GOAL = {
   unit: "pageviews",
   source: "umami",
   ga4Property: "317866979",
+  baseline: { views: 135_000 },
   tier1: { views: 150_000, bonus: 65 },
   stretch: { views: 165_000, bonus: 140 },
   overage: { views: 1_000, bonus: 5 },
@@ -30,6 +32,7 @@ export const REALTN_GOAL = {
   unit: "pageviews",
   source: "umami",
   ga4Property: "550402596",
+  baseline: { views: 35_000 },
   tier1: { views: 40_000, bonus: 10 },
   stretch: { views: 45_000, bonus: 20 },
   overage: { views: 1_000, bonus: 2 },
@@ -40,6 +43,7 @@ export const FACEBOOK_GOAL = {
   name: "Real Tennessee Facebook",
   unit: "views",
   source: "facebook",
+  baseline: { views: FACEBOOK_BASELINE_VIEWS },
   tier1: { views: 15_000_000, bonus: 50 },
   stretch: { views: 16_000_000, bonus: 100 },
   overage: { views: 1_000_000, bonus: 50 },
@@ -193,13 +197,22 @@ export function monthContext(month, now = new Date()) {
   };
 }
 
-export function projectViews(views, context) {
-  const safe = Math.max(0, Math.round(Number(views) || 0));
-  if (!context || !context.isCurrent) return safe;
-  const elapsed = Number(context.daysElapsed) || 0;
-  const days = Number(context.daysInMonth) || 0;
-  if (!(elapsed > 0) || !(days > 0)) return safe;
-  return Math.round((safe / elapsed) * days);
+export function projectViews(views, context, { daily = null, baselineViews = 0 } = {}) {
+  return projectBlogMonth({
+    views,
+    daily,
+    baselineViews,
+    context,
+  }).projectedViews;
+}
+
+export function projectBlogViews(views, context, options = {}) {
+  return projectBlogMonth({
+    views,
+    daily: options.daily ?? null,
+    baselineViews: options.baselineViews ?? 0,
+    context,
+  });
 }
 
 export function projectFacebookViews(snapshot, { now = new Date(), growthCurve = null, views = 0, context = null } = {}) {
@@ -223,7 +236,7 @@ export function projectFacebookViews(snapshot, { now = new Date(), growthCurve =
   return projectViews(views, context);
 }
 
-export { applyFacebookProjection, projectFacebookMonth };
+export { applyFacebookProjection, projectFacebookMonth, projectBlogMonth };
 
 export function basePaySchedule(month, now = new Date()) {
   const context = monthContext(month, now);
@@ -258,7 +271,7 @@ export function basePaySchedule(month, now = new Date()) {
   };
 }
 
-export function propertyPay({ goal, views, projectedViews, restricted = false }) {
+export function propertyPay({ goal, views, projectedViews, restricted = false, projection = null }) {
   const current = goal.key === "facebook"
     ? facebookBonus(views, restricted)
     : describeBonus(views, goal);
@@ -273,8 +286,40 @@ export function propertyPay({ goal, views, projectedViews, restricted = false })
     earned: current.earned,
     projected: projected.earned,
     status: current.status,
+    projectedStatus: projected.status,
     next: current.next,
     restricted: Boolean(restricted && goal.key === "facebook"),
+    projection,
+  };
+}
+
+function facebookProjectionMeta(snapshot, available, context) {
+  if (!available) {
+    return {
+      method: "missing",
+      label: "No Facebook data",
+      note: "No Facebook data for this month yet.",
+    };
+  }
+  if (snapshot?.summary?.projectionNote) {
+    return {
+      method: snapshot.summary.projectionMethod || "early-month-blend",
+      label: snapshot.summary.projectionLabel || "Early-month blend",
+      note: snapshot.summary.projectionNote,
+      blendWeight: snapshot.summary.blendWeight,
+    };
+  }
+  if (context?.isClosed) {
+    return {
+      method: "closed",
+      label: "Closed month",
+      note: "Closed month: projected views equal the actual total.",
+    };
+  }
+  return {
+    method: "early-month-blend",
+    label: "Early-month blend",
+    note: "Early-month estimate: blends your usual 13M month with the pace of posts that are at least 2 days old. It leans on actual pace as the month fills in.",
   };
 }
 
@@ -288,31 +333,42 @@ export function assemblePay({
   facebookAvailable = true,
   facebookSnapshot = null,
   facebookGrowthCurve = null,
+  nashvilleDaily = null,
+  realtnDaily = null,
 } = {}) {
   const context = monthContext(month, now);
   if (!context) return null;
   const base = basePaySchedule(month, now);
-  const nashvilleProjected = projectViews(nashvilleViews, context);
-  const realtnProjected = projectViews(realtnViews, context);
+  const nashvilleProjection = projectBlogViews(nashvilleViews, context, {
+    daily: nashvilleDaily,
+    baselineViews: NASHVILLE_GOAL.baseline.views,
+  });
+  const realtnProjection = projectBlogViews(realtnViews, context, {
+    daily: realtnDaily,
+    baselineViews: REALTN_GOAL.baseline.views,
+  });
   const facebookProjected = facebookSnapshot
     ? projectFacebookViews(facebookSnapshot, { now, growthCurve: facebookGrowthCurve, views: facebookViews, context })
-    : projectViews(facebookViews, context);
+    : projectViews(facebookViews, context, { baselineViews: FACEBOOK_GOAL.baseline.views });
 
   const nashville = propertyPay({
     goal: NASHVILLE_GOAL,
     views: nashvilleViews,
-    projectedViews: nashvilleProjected,
+    projectedViews: nashvilleProjection.projectedViews,
+    projection: nashvilleProjection,
   });
   const realtn = propertyPay({
     goal: REALTN_GOAL,
     views: realtnViews,
-    projectedViews: realtnProjected,
+    projectedViews: realtnProjection.projectedViews,
+    projection: realtnProjection,
   });
   const facebook = propertyPay({
     goal: FACEBOOK_GOAL,
     views: facebookAvailable ? facebookViews : 0,
     projectedViews: facebookAvailable ? facebookProjected : 0,
     restricted: facebookRestricted,
+    projection: facebookProjectionMeta(facebookSnapshot, facebookAvailable, context),
   });
   if (!facebookAvailable) {
     facebook.available = false;
@@ -489,6 +545,82 @@ export function tierLabel(status) {
   if (status === "stretch") return "Stretch";
   if (status === "tier1") return "Target";
   return "Below target";
+}
+
+export function tierReachedLabel(views, goal, { restricted = false } = {}) {
+  if (restricted) return "Restricted";
+  const safe = clampViews(views);
+  if (safe > goal.stretch.views) return "Past Stretch";
+  if (safe >= goal.stretch.views) return "Stretch";
+  if (safe >= goal.tier1.views) return "Target";
+  return "Below target";
+}
+
+export function bonusFormula(views, goal, { restricted = false } = {}) {
+  if (restricted) return "$0 (restricted)";
+  const safe = clampViews(views);
+  const block = goal.overage.views > 0 ? goal.overage.views : 1000;
+  if (safe >= goal.stretch.views) {
+    const steps = Math.floor((safe - goal.stretch.views) / block);
+    if (steps <= 0) return `$${goal.stretch.bonus} at ${formatViews(goal.stretch.views)}`;
+    return `$${goal.stretch.bonus} + $${goal.overage.bonus} × ${steps} full ${formatBlock(block)}s over ${compactGoal(goal.stretch.views)}`;
+  }
+  if (safe >= goal.tier1.views) return `$${goal.tier1.bonus} at ${formatViews(goal.tier1.views)}`;
+  return `$0 below ${formatViews(goal.tier1.views)}`;
+}
+
+export function projectedPayBreakdown(pay) {
+  if (!pay?.properties) return null;
+  const rows = ["nashville", "realtn", "facebook"].map((key) => {
+    const property = pay.properties[key];
+    const goal = key === "nashville" ? NASHVILLE_GOAL : key === "realtn" ? REALTN_GOAL : FACEBOOK_GOAL;
+    const restricted = Boolean(property.restricted);
+    const projectedViews = property.projectedViews;
+    return {
+      key,
+      name: goal.name,
+      views: property.views,
+      projectedViews,
+      tier: tierReachedLabel(projectedViews, goal, { restricted }),
+      formula: bonusFormula(projectedViews, goal, { restricted }),
+      earned: property.earned,
+      projected: property.projected,
+      projectionNote: shortProjectionNote(key, property),
+      sourceNote: key === "facebook" ? "" : "Umami estimate; payout uses GA4",
+      restricted,
+    };
+  });
+  return {
+    rows,
+    base: BASE_MONTHLY,
+    bonuses: pay.bonusesProjected,
+    total: pay.projectedTotal,
+  };
+}
+
+function shortProjectionNote(key, property) {
+  if (key !== "facebook") return property.projection?.note || "";
+  if (property.projection?.method === "closed") return "Closed month: projected views equal the actual total.";
+  if (property.projection?.method === "missing") return "No Facebook data for this month yet.";
+  if (property.projection?.method === "learned-growth-curve") {
+    return "Learned growth curve from earlier Facebook uploads.";
+  }
+  return "Early-month blend with the usual 13M month.";
+}
+
+function formatViews(value) {
+  return new Intl.NumberFormat("en-US").format(Math.round(Number(value) || 0));
+}
+
+function formatBlock(block) {
+  if (block >= 1_000_000) return `${block / 1_000_000}M`;
+  return formatViews(block);
+}
+
+function compactGoal(views) {
+  if (views >= 1_000_000) return `${views / 1_000_000}M`;
+  if (views >= 1000) return `${views / 1000}k`;
+  return formatViews(views);
 }
 
 export function whatIfPay({
