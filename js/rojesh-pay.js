@@ -6,6 +6,8 @@
  * page's bonus for the month.
  */
 
+import { applyFacebookProjection, projectFacebookMonth } from "../src/facebook-projection.js";
+
 export const TIMEZONE = "America/Chicago";
 export const PAYEE_NAME = "Rojesh Bhattaari";
 export const BASE_MONTHLY = 1300;
@@ -200,6 +202,29 @@ export function projectViews(views, context) {
   return Math.round((safe / elapsed) * days);
 }
 
+export function projectFacebookViews(snapshot, { now = new Date(), growthCurve = null, views = 0, context = null } = {}) {
+  if (snapshot && typeof snapshot === "object" && snapshot.summary) {
+    const projected = projectFacebookMonth({
+      month: snapshot.month,
+      posts: snapshot.posts,
+      dailyViews: snapshot.dailyViews,
+      views: snapshot.summary.views ?? views,
+      daysCovered: snapshot.summary.daysCovered,
+      daysInMonth: snapshot.summary.daysInMonth,
+      updatedAt: snapshot.updatedAt || snapshot.lastUpdated,
+      now,
+      growthCurve,
+    });
+    return projected.projectedViews;
+  }
+  if (snapshot?.summary?.projectedViews != null) {
+    return Math.max(0, Math.round(Number(snapshot.summary.projectedViews) || 0));
+  }
+  return projectViews(views, context);
+}
+
+export { applyFacebookProjection, projectFacebookMonth };
+
 export function basePaySchedule(month, now = new Date()) {
   const context = monthContext(month, now);
   if (!context) return null;
@@ -261,13 +286,17 @@ export function assemblePay({
   facebookViews = 0,
   facebookRestricted = false,
   facebookAvailable = true,
+  facebookSnapshot = null,
+  facebookGrowthCurve = null,
 } = {}) {
   const context = monthContext(month, now);
   if (!context) return null;
   const base = basePaySchedule(month, now);
   const nashvilleProjected = projectViews(nashvilleViews, context);
   const realtnProjected = projectViews(realtnViews, context);
-  const facebookProjected = projectViews(facebookViews, context);
+  const facebookProjected = facebookSnapshot
+    ? projectFacebookViews(facebookSnapshot, { now, growthCurve: facebookGrowthCurve, views: facebookViews, context })
+    : projectViews(facebookViews, context);
 
   const nashville = propertyPay({
     goal: NASHVILLE_GOAL,

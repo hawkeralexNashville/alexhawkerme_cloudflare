@@ -206,6 +206,7 @@ function renderPage() {
     facebookViews,
     facebookRestricted: Boolean(state.settings?.facebookRestricted),
     facebookAvailable,
+    facebookSnapshot: facebook,
   });
   if (!pay) {
     renderTrouble("This month could not be read.");
@@ -790,7 +791,18 @@ function renderFacebookProperty(property, facebook) {
     missing ? null : el("p", { class: "source-note", text: "views this month" }),
     facebook ? el("p", { class: "source-note", text: `Last updated ${facebookStamp(facebook)}` }) : null,
     missing ? null : stats(property, FACEBOOK_GOAL),
+    missing ? null : facebookProjectionNote(facebook),
     missing ? null : el("p", { class: "note", text: property.restricted ? "Restriction is on, so this bonus stays $0." : nextLine(property, FACEBOOK_GOAL) }),
+  ]);
+}
+
+function facebookProjectionNote(facebook) {
+  const label = facebook?.summary?.projectionLabel || "Early-month blend";
+  const note = facebook?.summary?.projectionNote
+    || "Early-month estimate: blends your usual 13M month with the pace of posts that are at least 2 days old. It leans on actual pace as the month fills in.";
+  return el("p", { class: "source-note projection-note" }, [
+    el("strong", { text: label }),
+    ` ${note}`,
   ]);
 }
 
@@ -1009,7 +1021,15 @@ function sampleFacebook(month) {
     month,
     lastUpdated: "2026-12-18T16:53:00.000Z",
     lastUpdatedDisplay: "Dec 18, 2026 · 10:53 AM CST",
-    summary: { views: SAMPLE.facebook, postCount: 228 },
+    updatedAt: "2026-12-18T16:53:00.000Z",
+    summary: {
+      views: SAMPLE.facebook,
+      postCount: 228,
+      projectedViews: SAMPLE.facebook,
+      projectionMethod: "closed",
+      projectionLabel: "Closed month",
+      projectionNote: "Closed month: projected views equal the actual total.",
+    },
   };
 }
 

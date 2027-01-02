@@ -733,8 +733,13 @@ describe("dashboard page", () => {
     assert.match(script, /manual upload/);
     assert.match(script, /Upload CSV/);
     assert.match(script, /Uploading\.\.\./);
+    assert.match(script, /Upload history/);
+    assert.match(script, /Restore this version/);
+    assert.match(script, /Early-month blend|projectionNote/);
     assert.match(script, /\/rojesh\/api\/facebook\?month=/);
     assert.match(script, /\/rojesh\/api\/facebook-upload/);
+    assert.match(script, /\/rojesh\/api\/facebook-history/);
+    assert.match(script, /\/rojesh\/api\/facebook-restore/);
     assert.match(css, /\.fb-upload/);
     assert.match(css, /\.fb-toast/);
     assert.match(script, /Google Analytics and Meta/);
@@ -1404,6 +1409,16 @@ function mockKv(initial = {}) {
     },
     async put(key, value) {
       store.set(key, String(value));
+    },
+    async delete(key) {
+      store.delete(key);
+    },
+    async list({ prefix } = {}) {
+      const keys = [...store.keys()]
+        .filter((name) => !prefix || name.startsWith(prefix))
+        .sort()
+        .map((name) => ({ name }));
+      return { keys, list_complete: true };
     },
   };
 }

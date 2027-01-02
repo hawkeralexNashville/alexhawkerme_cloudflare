@@ -3,13 +3,28 @@
  *
  * GET  /rojesh/api/facebook?month=YYYY-MM
  * POST /rojesh/api/facebook-upload
+ * GET  /rojesh/api/facebook-history?month=YYYY-MM
+ * POST /rojesh/api/facebook-restore
  *
  * Live uploads land in the optional DASHBOARD_KV binding. When that
  * binding is missing, reads fall back to the static monthly JSON.
+ * Each successful upload keeps the active `facebook:YYYY-MM` key and
+ * also writes a history copy.
  */
 
 import { privateJson } from "./dashboard.js";
 import { buildSnapshot, isMonthKey } from "./facebook-csv.js";
+import {
+  GROWTH_CURVE_KV_KEY,
+  HISTORY_KEEP,
+  applyFacebookProjection,
+  estimateGrowthCurve,
+  facebookHistoryIndexKey,
+  facebookHistoryKey,
+  facebookHistoryPrefix,
+  historyRecordFromSnapshot,
+  pruneHistoryIndex,
+} from "./facebook-projection.js";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const KV_MISSING_ERROR = "Facebook CSV uploads need a Cloudflare KV namespace. In the Cloudflare dashboard, open Workers & Pages → alexhawkerme-cloudflare → Settings → Bindings, then add a KV namespace named DASHBOARD_KV.";
@@ -34,7 +49,8 @@ export async function handleFacebookGet(request, env, now = new Date()) {
     try {
       const stored = await env.DASHBOARD_KV.get(facebookKvKey(month.value), "json");
       if (stored && typeof stored === "object") {
-        return facebookJson({ ...stored, storageConfigured: true });
+        const projected = await withLiveProjection(stored, env, now);
+        return facebookJson({ ...projected, storageConfigured: true });
       }
     } catch {
       // A KV read failure falls through to the static snapshot.
@@ -43,7 +59,8 @@ export async function handleFacebookGet(request, env, now = new Date()) {
 
   const fallback = await readStaticSnapshot(request, env, month.value);
   if (fallback) {
-    return facebookJson({ ...fallback, storageConfigured: configured });
+    const projected = await withLiveProjection(fallback, env, now);
+    return facebookJson({ ...projected, storageConfigured: configured });
   }
 
   return facebookJson({
@@ -130,7 +147,8 @@ export async function handleFacebookUpload(request, env, now = new Date()) {
   }
 
   try {
-    await env.DASHBOARD_KV.put(facebookKvKey(snapshot.month), JSON.stringify(snapshot));
+    const saved = await persistUpload(env, snapshot, now);
+    return facebookJson({ ...saved, storageConfigured: true });
   } catch {
     return facebookJson({
       error: "The Facebook snapshot could not be saved. Try the upload again.",
@@ -138,8 +156,226 @@ export async function handleFacebookUpload(request, env, now = new Date()) {
       storageConfigured: true,
     }, 500);
   }
+}
 
-  return facebookJson({ ...snapshot, storageConfigured: true });
+export async function handleFacebookHistory(request, env, now = new Date()) {
+  if (!storageConfigured(env)) {
+    return facebookJson({
+      error: KV_MISSING_ERROR,
+      code: "KV_NOT_CONFIGURED",
+      storageConfigured: false,
+      uploads: [],
+    }, 503);
+  }
+
+  const url = new URL(request.url);
+  const month = parseMonth(url.searchParams.get("month"), now);
+  if (month.error) {
+    return facebookJson({ error: month.error, code: "BAD_MONTH", storageConfigured: true, uploads: [] }, 400);
+  }
+
+  try {
+    const uploads = await listHistory(env, month.value);
+    return facebookJson({
+      month: month.value,
+      uploads: uploads.map(publicHistoryRow),
+      storageConfigured: true,
+    });
+  } catch {
+    return facebookJson({
+      error: "Upload history could not be loaded.",
+      code: "HISTORY_FAILED",
+      storageConfigured: true,
+      uploads: [],
+    }, 500);
+  }
+}
+
+export async function handleFacebookRestore(request, env, now = new Date()) {
+  if (!storageConfigured(env)) {
+    return facebookJson({
+      error: KV_MISSING_ERROR,
+      code: "KV_NOT_CONFIGURED",
+      storageConfigured: false,
+    }, 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return facebookJson({
+      error: "Send JSON with month and the history key to restore.",
+      code: "BAD_JSON",
+      storageConfigured: true,
+    }, 400);
+  }
+
+  const month = String(body?.month || "").trim();
+  const key = String(body?.key || "").trim();
+  if (!isMonthKey(month)) {
+    return facebookJson({
+      error: "month must be YYYY-MM",
+      code: "BAD_MONTH",
+      storageConfigured: true,
+    }, 400);
+  }
+  if (!key.startsWith(facebookHistoryPrefix(month))) {
+    return facebookJson({
+      error: "That history key does not belong to the selected month.",
+      code: "BAD_HISTORY_KEY",
+      storageConfigured: true,
+    }, 400);
+  }
+
+  try {
+    const stored = await env.DASHBOARD_KV.get(key, "json");
+    const snapshot = stored?.snapshot && typeof stored.snapshot === "object" ? stored.snapshot : stored;
+    if (!snapshot || snapshot.month !== month || !snapshot.summary) {
+      return facebookJson({
+        error: "That upload is no longer in history.",
+        code: "NOT_FOUND",
+        storageConfigured: true,
+      }, 404);
+    }
+    const restored = await withLiveProjection(snapshot, env, now);
+    await env.DASHBOARD_KV.put(facebookKvKey(month), JSON.stringify(restored));
+    return facebookJson({ ...restored, storageConfigured: true, restoredFrom: key });
+  } catch {
+    return facebookJson({
+      error: "That upload could not be restored. Try again.",
+      code: "RESTORE_FAILED",
+      storageConfigured: true,
+    }, 500);
+  }
+}
+
+async function persistUpload(env, snapshot, now) {
+  const uploadedAt = await uniqueHistoryStamp(env, snapshot.month, now);
+  const record = historyRecordFromSnapshot(snapshot, uploadedAt);
+  await env.DASHBOARD_KV.put(record.key, JSON.stringify(record));
+  await writeHistoryIndex(env, snapshot.month, record);
+
+  const curve = await recomputeGrowthCurve(env, now);
+  const projected = applyFacebookProjection(cloneSnapshot(snapshot), { now, growthCurve: curve });
+  await env.DASHBOARD_KV.put(facebookKvKey(snapshot.month), JSON.stringify(projected));
+  return projected;
+}
+
+async function uniqueHistoryStamp(env, month, now) {
+  const base = now.toISOString();
+  let stamp = base;
+  for (let n = 1; n < 1000; n += 1) {
+    const existing = await env.DASHBOARD_KV.get(facebookHistoryKey(month, stamp));
+    if (!existing) return stamp;
+    stamp = `${base}-${n}`;
+  }
+  return `${base}-${Date.now()}`;
+}
+
+async function withLiveProjection(snapshot, env, now) {
+  const curve = storageConfigured(env) ? await readGrowthCurve(env) : null;
+  return applyFacebookProjection(cloneSnapshot(snapshot), { now, growthCurve: curve });
+}
+
+async function recomputeGrowthCurve(env, now) {
+  const entries = await listAllHistory(env);
+  const curve = estimateGrowthCurve(entries, { now });
+  await env.DASHBOARD_KV.put(GROWTH_CURVE_KV_KEY, JSON.stringify(curve));
+  return curve;
+}
+
+async function readGrowthCurve(env) {
+  try {
+    const stored = await env.DASHBOARD_KV.get(GROWTH_CURVE_KV_KEY, "json");
+    return stored && typeof stored === "object" ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeHistoryIndex(env, month, record) {
+  const current = await listHistory(env, month);
+  const next = [
+    publicHistoryRow(record),
+    ...current.filter((entry) => entry.key !== record.key),
+  ];
+  const { kept, pruned } = pruneHistoryIndex(next, HISTORY_KEEP);
+  await env.DASHBOARD_KV.put(facebookHistoryIndexKey(month), JSON.stringify(kept));
+  for (const entry of pruned) {
+    if (entry.key && entry.key !== record.key) {
+      await env.DASHBOARD_KV.delete(entry.key);
+    }
+  }
+}
+
+async function listHistory(env, month) {
+  try {
+    const indexed = await env.DASHBOARD_KV.get(facebookHistoryIndexKey(month), "json");
+    if (Array.isArray(indexed) && indexed.length) {
+      return pruneHistoryIndex(indexed, HISTORY_KEEP).kept;
+    }
+  } catch {
+    // Fall through to a prefix list.
+  }
+  const keys = await listKeys(env, facebookHistoryPrefix(month));
+  const rows = [];
+  for (const key of keys) {
+    try {
+      const stored = await env.DASHBOARD_KV.get(key, "json");
+      if (stored) rows.push(publicHistoryRow({ ...stored, key }));
+    } catch {
+      // Skip a damaged history row.
+    }
+  }
+  return pruneHistoryIndex(rows, HISTORY_KEEP).kept;
+}
+
+async function listAllHistory(env) {
+  const keys = await listKeys(env, "facebook_history:");
+  const entries = [];
+  for (const key of keys) {
+    if (!/^facebook_history:\d{4}-\d{2}:/.test(key)) continue;
+    try {
+      const stored = await env.DASHBOARD_KV.get(key, "json");
+      if (stored) entries.push(stored);
+    } catch {
+      // Skip a damaged history row.
+    }
+  }
+  return entries;
+}
+
+async function listKeys(env, prefix) {
+  if (typeof env.DASHBOARD_KV.list !== "function") return [];
+  const names = [];
+  let cursor;
+  for (let page = 0; page < 20; page += 1) {
+    const result = await env.DASHBOARD_KV.list({ prefix, cursor, limit: 1000 });
+    for (const key of result?.keys || []) {
+      if (key?.name) names.push(key.name);
+    }
+    if (result?.list_complete !== false || !result?.cursor) break;
+    cursor = result.cursor;
+  }
+  return names;
+}
+
+function publicHistoryRow(entry) {
+  const summary = entry.summary || entry.snapshot?.summary || {};
+  const dateRange = entry.dateRange || entry.snapshot?.dateRange || null;
+  return {
+    key: entry.key || facebookHistoryKey(entry.month, entry.uploadedAt),
+    month: entry.month,
+    uploadedAt: entry.uploadedAt || entry.updatedAt,
+    dateRange,
+    postCount: summary.postCount || entry.postCount || 0,
+    views: summary.views || entry.views || 0,
+  };
+}
+
+function cloneSnapshot(snapshot) {
+  return JSON.parse(JSON.stringify(snapshot));
 }
 
 function parseMonth(value, now) {
