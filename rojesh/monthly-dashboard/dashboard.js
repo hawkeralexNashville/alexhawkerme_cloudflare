@@ -27,6 +27,8 @@ const state = {
   facebookUploading: false,
   facebookNotice: "",
   facebookError: "",
+  facebookHistory: [],
+  facebookRestoring: "",
   storageConfigured: null,
 };
 
@@ -52,13 +54,18 @@ async function load() {
   if (refresh) refresh.disabled = true;
   const month = state.month || chicagoMonth(new Date());
   try {
-    const [umami, facebook] = await Promise.all([fetchUmami(), fetchFacebook(month)]);
-    if (umami.status === "auth" || facebook.status === "auth") {
+    const [umami, facebook, history] = await Promise.all([
+      fetchUmami(),
+      fetchFacebook(month),
+      fetchFacebookHistory(month),
+    ]);
+    if (umami.status === "auth" || facebook.status === "auth" || history.status === "auth") {
       renderAuth();
       return;
     }
     state.umami = umami;
     state.facebook = facebook;
+    state.facebookHistory = history.status === "ready" ? history.uploads : [];
     state.storageConfigured = facebook.storageConfigured ?? state.storageConfigured;
     state.data = umami.status === "ready" ? umami.data : null;
     if (state.category && state.data && !categoryStillExists(state.category, state.data)) state.category = null;
@@ -93,6 +100,22 @@ async function fetchUmami() {
   if (payload.code === "MISSING_UMAMI_KEY") return { status: "missing-key" };
   if (!response.ok) return { status: "error", message: payload.error || "The blogs could not load live stats." };
   return { status: "ready", data: payload };
+}
+
+async function fetchFacebookHistory(month) {
+  try {
+    const response = await fetch(`/rojesh/api/facebook-history?month=${encodeURIComponent(month)}`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) return { status: "auth", uploads: [] };
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) return { status: "error", uploads: [] };
+    return { status: "ready", uploads: Array.isArray(payload.uploads) ? payload.uploads : [] };
+  } catch {
+    return { status: "error", uploads: [] };
+  }
 }
 
 async function fetchFacebook(month) {
@@ -254,7 +277,7 @@ function renderFacebookBanner() {
     facebookUploadControls(),
   ]);
   bindFacebookDrop(banner);
-  const nodes = [banner];
+  const nodes = [banner, facebookHistoryPanel()];
   if (state.facebookNotice) {
     nodes.push(el("div", { class: "fb-toast", role: "status" }, [state.facebookNotice]));
   }
@@ -262,6 +285,93 @@ function renderFacebookBanner() {
     nodes.push(el("div", { class: "fb-upload-error", role: "alert" }, [state.facebookError]));
   }
   return el("div", { class: "fb-banner-wrap" }, nodes);
+}
+
+function facebookHistoryPanel() {
+  const month = state.facebook?.data?.month || state.month || chicagoMonth(new Date());
+  const uploads = state.facebookHistory || [];
+  const panel = el("section", { class: "fb-history", "aria-label": "Upload history" }, [
+    el("div", { class: "fb-history-head" }, [
+      el("h2", { text: "Upload history" }),
+      el("p", { text: `Recent Meta CSV uploads for ${longMonth(month)}. Restore puts that snapshot back in place and recalculates the projection.` }),
+    ]),
+  ]);
+  if (!uploads.length) {
+    panel.append(el("p", { class: "fb-history-empty", text: "No saved uploads for this month yet." }));
+    return panel;
+  }
+  const list = el("ul", { class: "fb-history-list" });
+  for (const upload of uploads) {
+    const range = upload.dateRange?.label || "Date range unknown";
+    const when = facebookHistoryStamp(upload.uploadedAt);
+    const restore = el("button", {
+      class: "fb-restore",
+      type: "button",
+      text: state.facebookRestoring === upload.key ? "Restoring..." : "Restore this version",
+    });
+    if (state.facebookRestoring || state.facebookUploading) restore.disabled = true;
+    restore.addEventListener("click", () => restoreFacebookUpload(upload));
+    list.append(el("li", { class: "fb-history-row" }, [
+      el("div", { class: "fb-history-copy" }, [
+        el("strong", { text: when }),
+        el("p", { text: `${range} · ${formatInt(upload.postCount)} posts · ${formatInt(upload.views)} views` }),
+      ]),
+      restore,
+    ]));
+  }
+  panel.append(list);
+  return panel;
+}
+
+function facebookHistoryStamp(iso) {
+  if (!iso) return "Unknown time";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso);
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: TIMEZONE,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(date);
+}
+
+async function restoreFacebookUpload(upload) {
+  if (!upload?.key || state.facebookRestoring || state.facebookUploading) return;
+  state.facebookRestoring = upload.key;
+  state.facebookError = "";
+  state.facebookNotice = "";
+  renderDashboard();
+  try {
+    const month = upload.month || state.facebook?.data?.month || state.month;
+    const response = await fetch("/rojesh/api/facebook-restore", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      credentials: "same-origin",
+      cache: "no-store",
+      body: JSON.stringify({ month, key: upload.key }),
+    });
+    const type = response.headers.get("content-type") || "";
+    if (response.status === 401 || type.includes("text/html")) {
+      renderAuth();
+      return;
+    }
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      state.facebookError = payload.error || "That upload could not be restored.";
+      return;
+    }
+    state.facebookNotice = `Restored ${facebookHistoryStamp(upload.uploadedAt)} — ${formatInt(payload.summary?.postCount)} posts, ${formatInt(payload.summary?.views)} views`;
+    await load();
+    state.facebookNotice = `Restored ${facebookHistoryStamp(upload.uploadedAt)} — ${formatInt(payload.summary?.postCount)} posts, ${formatInt(payload.summary?.views)} views`;
+  } catch {
+    state.facebookError = "That upload could not be restored. Try again in a moment.";
+  } finally {
+    state.facebookRestoring = "";
+    if (state.facebook?.status !== "auth") renderDashboard();
+  }
 }
 
 function facebookUploadControls() {
@@ -575,6 +685,12 @@ function goalCard(site, data) {
     ]),
     el("p", { class: "need", text: needLine(site) }),
     el("p", { class: "fine", text: paceLine(site, data) }),
+    site.projectionNote
+      ? el("p", { class: "fine projection-note" }, [
+        site.projectionLabel ? el("strong", { text: `${site.projectionLabel}. ` }) : null,
+        site.projectionNote,
+      ])
+      : null,
     site.lastUpdated ? el("p", { class: "fine", text: `Last updated ${site.lastUpdated}` }) : null,
     chartCard(site, data),
   ]);
@@ -1312,6 +1428,8 @@ function facebookSite(fb) {
     stats: { pageviews: views, visitors: fb.summary.viewers },
     dailyAverage: fb.summary.dailyAverage,
     projectedPageviews: projected,
+    projectionLabel: fb.summary.projectionLabel || "",
+    projectionNote: fb.summary.projectionNote || "",
     postsPublished: fb.summary.postCount,
     lastUpdated: facebookStamp(fb),
     daily: facebookDays(fb),

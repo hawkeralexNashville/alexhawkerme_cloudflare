@@ -616,6 +616,8 @@ describe("create pages", () => {
     assert.match(script, /Umami estimate; final payout uses GA4/);
     assert.match(script, /\/create\/api\/dashboard/);
     assert.match(script, /\/create\/api\/facebook-upload/);
+    assert.match(script, /projectionNote|Early-month blend|Closed month/);
+    assert.match(script, /facebookSnapshot/);
     assert.match(script, /\/create\/api\/pay-settings/);
     assert.match(script, /\/create\/api\/pay-rates/);
     assert.match(script, /Page was restricted this month/);
@@ -659,6 +661,16 @@ function mockKv(initial = {}) {
     },
     async put(key, value) {
       store.set(key, String(value));
+    },
+    async delete(key) {
+      store.delete(key);
+    },
+    async list({ prefix } = {}) {
+      const keys = [...store.keys()]
+        .filter((name) => !prefix || name.startsWith(prefix))
+        .sort()
+        .map((name) => ({ name }));
+      return { keys, list_complete: true };
     },
   };
 }

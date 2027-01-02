@@ -13,7 +13,7 @@
  */
 
 import { handleDashboardRequest, privateJson } from "./dashboard.js";
-import { handleFacebookGet, handleFacebookUpload } from "./facebook-api.js";
+import { handleFacebookGet, handleFacebookHistory, handleFacebookRestore, handleFacebookUpload } from "./facebook-api.js";
 import { handlePartnershipApply } from "./partnership-apply.js";
 import { createSessionFromRequest, handleCreate, isCreatePath } from "./create-gate.js";
 
@@ -261,6 +261,12 @@ async function handleRojeshApi(request, env, secret, url) {
   if (path === "/rojesh/api/facebook-upload") {
     return handleFacebookUploadGate(request, env);
   }
+  if (path === "/rojesh/api/facebook-history") {
+    return handleFacebookHistoryGate(request, env);
+  }
+  if (path === "/rojesh/api/facebook-restore") {
+    return handleFacebookRestoreGate(request, env);
+  }
 
   return privateJson({ error: "Not found", code: "NOT_FOUND" }, 404);
 }
@@ -333,6 +339,55 @@ async function handleFacebookUploadGate(request, env) {
   } catch {
     return privateJson(
       { error: "The Facebook CSV could not be uploaded.", code: "UPLOAD_FAILED" },
+      500,
+    );
+  }
+}
+
+async function handleFacebookHistoryGate(request, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return privateJson(
+      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
+      405,
+      { Allow: "GET, HEAD" },
+    );
+  }
+
+  try {
+    const response = await handleFacebookHistory(request, env);
+    if (request.method === "HEAD") {
+      await response.body?.cancel?.();
+      return new Response(null, { status: response.status, headers: response.headers });
+    }
+    return response;
+  } catch {
+    return privateJson(
+      { error: "Upload history could not be loaded.", code: "HISTORY_FAILED" },
+      500,
+    );
+  }
+}
+
+async function handleFacebookRestoreGate(request, env) {
+  if (request.method !== "POST") {
+    return privateJson(
+      { error: "Method not allowed", code: "METHOD_NOT_ALLOWED" },
+      405,
+      { Allow: "POST" },
+    );
+  }
+  if (!originAllowed(request)) {
+    return privateJson(
+      { error: "This restore did not come from this site.", code: "BAD_ORIGIN" },
+      403,
+    );
+  }
+
+  try {
+    return await handleFacebookRestore(request, env);
+  } catch {
+    return privateJson(
+      { error: "That upload could not be restored.", code: "RESTORE_FAILED" },
       500,
     );
   }

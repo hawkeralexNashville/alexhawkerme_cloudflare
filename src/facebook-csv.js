@@ -6,6 +6,8 @@
  * snapshot: the dashboard reports views only.
  */
 
+import { applyFacebookProjection } from "../js/facebook-projection.js";
+
 const TIMEZONE = "America/Chicago";
 const TOP_POSTS = 30;
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -249,6 +251,7 @@ export function buildSnapshot(csvText, { month, updatedAt, now = new Date() } = 
     const title = cell(record, index, "Title");
     const topic = classifyTopic(title);
     posts.push({
+      id: postId(cell(record, index, "Post ID"), cell(record, index, "Permalink")),
       publishTime: published.iso,
       date: published.date,
       month: published.month,
@@ -290,10 +293,7 @@ export function buildSnapshot(csvText, { month, updatedAt, now = new Date() } = 
   const daysInMonth = new Date(Date.UTC(Number(snapshotMonth.slice(0, 4)), Number(snapshotMonth.slice(5, 7)), 0)).getUTCDate();
   summary.daysCovered = daysCovered;
   summary.daysInMonth = daysInMonth;
-  summary.dailyAverage = Math.round(summary.views / daysCovered);
-  summary.projectedViews = daysCovered >= daysInMonth
-    ? summary.views
-    : Math.round(summary.views * (daysInMonth / daysCovered));
+  summary.dailyAverage = daysCovered > 0 ? Math.round(summary.views / daysCovered) : 0;
 
   const stampedAt = updatedAt || chicagoTimestamp(now);
   const snapshot = {
@@ -313,7 +313,9 @@ export function buildSnapshot(csvText, { month, updatedAt, now = new Date() } = 
     topics: breakdown(inMonth, (post) => post.topic, (name) => topicSlug(name), summary.views)
       .filter((topic) => !isUncategorizedTopic(topic)),
     topPosts: topPosts(inMonth),
+    posts: snapshotPosts(inMonth),
   };
+  applyFacebookProjection(snapshot, { now });
   if (skipped) snapshot.skippedRows = skipped;
   assertCleanSnapshot(snapshot);
   return snapshot;
@@ -495,12 +497,29 @@ function slugify(value) {
     .replace(/^-|-$/g, "") || "other";
 }
 
+function snapshotPosts(posts) {
+  return posts.map((post) => ({
+    id: post.id || "",
+    permalink: post.permalink,
+    publishTime: post.publishTime,
+    date: post.date,
+    views: post.views,
+  }));
+}
+
+function postId(rawId, permalink) {
+  const id = String(rawId || "").trim();
+  if (id) return id;
+  return safePermalink(permalink);
+}
+
 function topPosts(posts) {
   return [...posts]
     .sort((a, b) => b.views - a.views || a.headline.localeCompare(b.headline))
     .slice(0, TOP_POSTS)
     .map((post, index) => ({
       rank: index + 1,
+      id: post.id || "",
       headline: post.headline,
       publishTime: post.publishTime,
       postType: post.postType,
